@@ -19,15 +19,15 @@ const DIRS = [
 ];
 
 const SOUND_FILES = {
-  pickup: "sounds/pickup.ogg",
-  place: "sounds/place.ogg",
-  invalid: "sounds/invalid.ogg",
-  clear: "sounds/clear.ogg",
-  combo: "sounds/combo.ogg",
-  allClear: "sounds/allclear.ogg",
-  refill: "sounds/refill.ogg",
-  rescue: "sounds/rescue.ogg",
-  gameOver: "sounds/gameover.ogg"
+  pickup: "sounds/pickup.m4a",
+  place: "sounds/place.m4a",
+  invalid: "sounds/invalid.m4a",
+  clear: "sounds/clear.m4a",
+  combo: "sounds/combo.m4a",
+  allClear: "sounds/allclear.m4a",
+  refill: "sounds/refill.m4a",
+  rescue: "sounds/rescue.m4a",
+  gameOver: "sounds/gameover.m4a"
 };
 
 const COLORS = [
@@ -796,7 +796,7 @@ function startDrag(e, slotIndex, slotEl) {
 
   const width = piece.cols * metrics.cellSize + (piece.cols - 1) * metrics.gap;
   const height = piece.rows * metrics.cellSize + (piece.rows - 1) * metrics.gap;
-  const touchOffset = e.pointerType === "touch" ? metrics.cellSize * 1.65 : 0;
+  const touchOffset = e.pointerType === "touch" ? height / 2 + metrics.cellSize * 1.35 : 0;
 
   slotEl.classList.add("dragging-source");
 
