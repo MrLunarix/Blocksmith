@@ -1,5 +1,6 @@
 const GRID_SIZE = 8;
 const COMBO_GRACE_MOVES = 3;
+const TOUCH_OFFSET_CELLS = 2.0;
 const LANG = window.BLOCKSMITH_LANG;
 
 const STORAGE_KEYS = {
@@ -342,6 +343,349 @@ function canPlaceOnGrid(targetGrid, coords, startRow, startCol) {
     const r = startRow + dr;
     const c = startCol + dc;
     if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return false;
+    if (targetGrid[r][c] !== null) return false;
+  }
+  return true;
+}
+
+function canPlace(piece, startRow, startCol) {
+  return canPlaceOnGrid(grid, piece.coords, startRow, startCol);
+}
+
+function simulateMove(targetGrid, coords, startRow, startCol) {
+  const next = cloneGrid(targetGrid);
+  for (const [dr, dc] of coords) {
+    next[startRow + dr][startCol + dc] = "X";
+  }
+
+  const fullRows = [];
+  const fullCols = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    if (next[r].every((cell) => cell !== null)) fullRows.push(r);
+  }
+  for (let c = 0; c < GRID_SIZE; c++) {
+    let full = true;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      if (next[r][c] === null) {
+        full = false;
+        break;
+      }
+    }
+    if (full) fullCols.push(c);
+  }
+
+  for (const r of fullRows) {
+    for (let c = 0; c < GRID_SIZE; c++) next[r][c] = null;
+  }
+  for (const c of fullCols) {
+    for (let r = 0; r < GRID_SIZE; r++) next[r][c] = null;
+  }
+
+  return { nextGrid: next, clearedLines: fullRows.length + fullCols.length };
+}
+
+function countFilledCells(targetGrid) {
+  let count = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (targetGrid[r][c] !== null) count += 1;
+    }
+  }
+  return count;
+}
+
+function countIsolatedHoles(targetGrid) {
+  let holes = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (targetGrid[r][c] !== null) continue;
+      let surrounded = true;
+      for (const [dr, dc] of DIRS) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && targetGrid[nr][nc] === null) {
+          surrounded = false;
+          break;
+        }
+      }
+      if (surrounded) holes += 1;
+    }
+  }
+  return holes;
+}
+
+function countNearFullLines(targetGrid) {
+  let near = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    let filled = 0;
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (targetGrid[r][c] !== null) filled += 1;
+    }
+    if (filled === GRID_SIZE - 1) near += 1;
+  }
+  for (let c = 0; c < GRID_SIZE; c++) {
+    let filled = 0;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      if (targetGrid[r][c] !== null) filled += 1;
+    }
+    if (filled === GRID_SIZE - 1) near += 1;
+  }
+  return near;
+}
+
+function computeSnugness(targetGrid, meta, startRow, startCol) {
+  let weightedContact = 0;
+  let blockEdges = 0;
+  for (const [dr, dc] of meta.coords) {
+    const nr = startRow + dr;
+    const nc = startCol + dc;
+    for (const [vr, vc] of DIRS) {
+      if (meta.localSet.has(`${dr + vr},${dc + vc}`)) continue;
+      const ar = nr + vr;
+      const ac = nc + vc;
+      if (ar < 0 || ar >= GRID_SIZE || ac < 0 || ac >= GRID_SIZE) {
+        weightedContact += 0.65;
+      } else if (targetGrid[ar][ac] !== null) {
+        weightedContact += 1.0;
+        blockEdges += 1;
+      }
+    }
+  }
+  const snugRatio = meta.perimeter > 0 ? weightedContact / meta.perimeter : 0;
+  const blockRatio = meta.perimeter > 0 ? blockEdges / meta.perimeter : 0;
+  return { snugRatio, blockRatio };
+}
+
+function evaluateShape(targetGrid, shapeIndex, holesBefore, nearBefore) {
+  const meta = SHAPE_META[shapeIndex];
+  const coords = meta.coords;
+  let bestScore = -Infinity;
+  let bestMove = null;
+  let bestSnug = 0;
+  let bestLines = 0;
+
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (!canPlaceOnGrid(targetGrid, coords, r, c)) continue;
+      const { nextGrid, clearedLines } = simulateMove(targetGrid, coords, r, c);
+      const { snugRatio, blockRatio } = computeSnugness(targetGrid, meta, r, c);
+      const holesAfter = countIsolatedHoles(nextGrid);
+      const holeDelta = holesBefore - holesAfter;
+      const nearAfter = countNearFullLines(nextGrid);
+      const nearDelta = nearAfter - nearBefore;
+      const remainingFilled = countFilledCells(nextGrid);
+
+      let fitScore = 0;
+
+      if (snugRatio >= 0.99 && blockRatio >= 0.5) {
+        fitScore += 62 + coords.length * 6;
+      } else if (snugRatio >= 0.85 && blockRatio >= 0.45) {
+        fitScore += 42 + coords.length * 4;
+      } else if (snugRatio >= 0.72 && blockRatio >= 0.35) {
+        fitScore += 24 + coords.length * 2.5;
+      } else if (snugRatio >= 0.58) {
+        fitScore += 10 + snugRatio * 12;
+      } else {
+        fitScore += snugRatio * 8;
+      }
+
+      if (clearedLines > 0) {
+        fitScore += clearedLines * 24 + (clearedLines >= 2 ? clearedLines * 14 : 0);
+      }
+
+      if (remainingFilled === 0) {
+        fitScore += 90;
+      }
+
+      if (holeDelta > 0) {
+        fitScore += holeDelta * 22;
+      } else if (holeDelta < 0) {
+        fitScore += holeDelta * 16;
+      }
+
+      if (nearDelta > 0) {
+        fitScore += nearDelta * 6;
+      }
+
+      if (coords.length === 1 && holeDelta <= 0 && clearedLines === 0) {
+        fitScore -= 14;
+      }
+
+      if (coords.length === 9 && remainingFilled > 34) {
+        fitScore -= 18;
+      }
+
+      fitScore += Math.random() * 4;
+
+      if (fitScore > bestScore) {
+        bestScore = fitScore;
+        bestSnug = snugRatio;
+        bestLines = clearedLines;
+        bestMove = { r, c, nextGrid, clearedLines, snugRatio };
+      }
+    }
+  }
+
+  if (!bestMove) return null;
+  return { shapeIndex, coords, bestScore, bestSnug, bestLines, bestMove };
+}
+
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function pickWeightedCandidate(sorted, isZen) {
+  const top = sorted[0];
+  if (top.bestSnug >= 0.85 || top.bestLines >= 2) {
+    const elite = sorted.slice(0, Math.min(3, sorted.length));
+    const weights = elite.map((item, idx) => (idx === 0 ? (isZen ? 12 : 9) : idx === 1 ? 3 : 1));
+    return weightedChoice(elite, weights);
+  }
+  const sliceLen = Math.min(isZen ? 4 : 5, sorted.length);
+  const pool = sorted.slice(0, sliceLen);
+  const weights = pool.map((_, idx) => Math.max(1, sliceLen - idx + 1));
+  return weightedChoice(pool, weights);
+}
+
+function weightedChoice(items, weights) {
+  let total = 0;
+  for (const w of weights) total += w;
+  let roll = Math.random() * total;
+  for (let i = 0; i < items.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
+function generateSmartTray() {
+  const isZen = mode === "zen";
+  let simGrid = cloneGrid(grid);
+  const pickedIndices = new Set();
+  const result = [];
+
+  for (let slot = 0; slot < 3; slot++) {
+    const filled = countFilledCells(simGrid);
+
+    if (filled < 6 && slot < 2) {
+      const starterPool = [];
+      for (let i = 0; i < SHAPES.length; i++) {
+        if (pickedIndices.has(i)) continue;
+        const len = SHAPES[i].length;
+        if (len >= 3 && len <= 5 && canFitAnywhere(simGrid, { coords: SHAPES[i] })) {
+          starterPool.push(i);
+        }
+      }
+      if (starterPool.length > 0) {
+        const chosenIdx = pickRandom(starterPool);
+        pickedIndices.add(chosenIdx);
+        const coords = SHAPES[chosenIdx];
+        result.push(buildPieceData(coords));
+        const info = evaluateShape(simGrid, chosenIdx, countIsolatedHoles(simGrid), countNearFullLines(simGrid));
+        if (info) simGrid = info.bestMove.nextGrid;
+        continue;
+      }
+    }
+
+    const holesBefore = countIsolatedHoles(simGrid);
+    const nearBefore = countNearFullLines(simGrid);
+    const candidates = [];
+
+    for (let i = 0; i < SHAPES.length; i++) {
+      const info = evaluateShape(simGrid, i, holesBefore, nearBefore);
+      if (info) candidates.push(info);
+    }
+
+    if (candidates.length === 0) {
+      result.push(buildPieceData(SHAPES[0]));
+      continue;
+    }
+
+    const fresh = candidates.filter((c) => !pickedIndices.has(c.shapeIndex));
+    const pool = fresh.length > 0 ? fresh : candidates;
+    pool.sort((a, b) => b.bestScore - a.bestScore);
+
+    let chosen;
+    if (!isZen && slot === 2 && filled < 32 && Math.random() < 0.08) {
+      const wildPool = pool.slice(Math.floor(pool.length / 2));
+      chosen = wildPool.length > 0 ? pickRandom(wildPool) : pool[0];
+    } else {
+      chosen = pickWeightedCandidate(pool, isZen);
+    }
+
+    pickedIndices.add(chosen.shapeIndex);
+    result.push(buildPieceData(chosen.coords));
+    simGrid = chosen.bestMove.nextGrid;
+  }
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+
+  return result;
+}
+
+function rescueStuckTray() {
+  const rescuedIndices = [];
+  let simGrid = cloneGrid(grid);
+
+  for (let i = 0; i < 3; i++) {
+    const piece = slots[i];
+    if (!piece) continue;
+    if (canFitAnywhere(grid, piece)) continue;
+
+    const holesBefore = countIsolatedHoles(simGrid);
+    const nearBefore = countNearFullLines(simGrid);
+    const candidates = [];
+
+    for (let s = 0; s < SHAPES.length; s++) {
+      const info = evaluateShape(simGrid, s, holesBefore, nearBefore);
+      if (info) candidates.push(info);
+    }
+
+    if (candidates.length === 0) {
+      slots[i] = buildPieceData(SHAPES[0]);
+      rescuedIndices.push(i);
+      continue;
+    }
+
+    candidates.sort((a, b) => b.bestScore - a.bestScore);
+    const chosen = candidates[0];
+    slots[i] = buildPieceData(chosen.coords);
+    simGrid = chosen.bestMove.nextGrid;
+    rescuedIndices.push(i);
+  }
+
+  return rescuedIndices;
+}
+
+function initBoardDOM() {
+  boardEl.innerHTML = "";
+  cellEls = [];
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const el = document.createElement("div");
+      el.className = "cell";
+      boardEl.appendChild(el);
+      cellEls.push(el);
+    }
+  }
+}
+
+function getCellEl(r, c) {
+  return cellEls[r * GRID_SIZE + c];
+}
+
+function renderBoard() {
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const el = getCellEl(r, c);
+      el.classList.remove("preview", "will-clear");
+      const color = grid[r][c];
+      if (color) {
+        if (el.dataset.clearTimer) {
+< 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return false;
     if (targetGrid[r][c] !== null) return false;
   }
   return true;
