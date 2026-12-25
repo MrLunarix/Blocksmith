@@ -14,7 +14,7 @@ Made for anyone who just wants a cleaner look, smoother performance, and a tiny 
 
 ## Playing in the browser
 
-Play directly on [GitHub Pages](https://thelunarix.github.io/Blocksmith/) — no download needed.
+Play directly on [GitHub Pages](https://mrlunarix.github.io/Blocksmith/) — no download needed.
 
 ## Playing locally
 
