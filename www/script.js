@@ -20,15 +20,15 @@ const DIRS = [
 ];
 
 const SOUND_FILES = {
-  pickup: "sounds/pickup.m4a",
-  place: "sounds/place.m4a",
-  invalid: "sounds/invalid.m4a",
-  clear: "sounds/clear.m4a",
-  combo: "sounds/combo.m4a",
-  allClear: "sounds/allclear.m4a",
-  refill: "sounds/refill.m4a",
-  rescue: "sounds/rescue.m4a",
-  gameOver: "sounds/gameover.m4a"
+  pickup: "sounds/pickup.ogg",
+  place: "sounds/place.ogg",
+  invalid: "sounds/invalidX.ogg",
+  clear: "sounds/clear.ogg",
+  combo: "sounds/combo.ogg",
+  allClear: "sounds/allclear.ogg",
+  refill: "sounds/refill.ogg",
+  rescue: "sounds/rescue.ogg",
+  gameOver: "sounds/gameover.ogg"
 };
 
 const COLORS = [
