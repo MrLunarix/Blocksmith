@@ -1,12 +1,17 @@
 const GRID_SIZE = 8;
 const COMBO_GRACE_MOVES = 3;
 const TOUCH_OFFSET_CELLS = 2.0;
+const TOUCH_DRAG_MULTIPLIER_X = 1.25;
+const TOUCH_DRAG_MULTIPLIER_Y = 1.35;
+const DEFAULT_THEME = "default";
+const AVAILABLE_THEMES = ["default"];
 const LANG = window.BLOCKSMITH_LANG;
 
 const STORAGE_KEYS = {
   best: "blocksmith_best",
   sound: "blocksmith_sound",
   mode: "blocksmith_mode",
+  theme: "blocksmith_theme",
   zenSeen: "blocksmith_zen_seen",
   stateClassic: "blocksmith_state_classic",
   stateZen: "blocksmith_state_zen"
@@ -93,6 +98,7 @@ const SHAPE_META = SHAPES.map((coords) => {
   return { coords, localSet, perimeter };
 });
 
+const themeLinkEl = document.getElementById("theme-link");
 const brandEl = document.getElementById("brand");
 const boardEl = document.getElementById("board");
 const trayEl = document.getElementById("tray");
@@ -126,6 +132,7 @@ const missingSounds = new Set();
 
 let mode = loadMode();
 let soundEnabled = loadSoundEnabled();
+let activeTheme = loadTheme();
 let grid = [];
 let cellEls = [];
 let slots = [null, null, null];
@@ -212,6 +219,20 @@ function loadMode() {
 
 function saveMode(val) {
   writeStorage(STORAGE_KEYS.mode, val);
+}
+
+function loadTheme() {
+  const saved = readStorage(STORAGE_KEYS.theme);
+  return AVAILABLE_THEMES.includes(saved) ? saved : DEFAULT_THEME;
+}
+
+function applyTheme(themeName) {
+  const next = AVAILABLE_THEMES.includes(themeName) ? themeName : DEFAULT_THEME;
+  activeTheme = next;
+  if (themeLinkEl) {
+    themeLinkEl.href = `themes/${next}.css`;
+  }
+  writeStorage(STORAGE_KEYS.theme, next);
 }
 
 function loadZenSeen() {
@@ -797,7 +818,8 @@ function startDrag(e, slotIndex, slotEl) {
 
   const width = piece.cols * metrics.cellSize + (piece.cols - 1) * metrics.gap;
   const height = piece.rows * metrics.cellSize + (piece.rows - 1) * metrics.gap;
-  const touchOffset = e.pointerType === "touch" ? height / 2 + metrics.cellSize * TOUCH_OFFSET_CELLS : 0;
+  const isTouch = e.pointerType === "touch";
+  const touchOffset = isTouch ? height / 2 + metrics.cellSize * TOUCH_OFFSET_CELLS : 0;
 
   slotEl.classList.add("dragging-source");
 
@@ -809,7 +831,11 @@ function startDrag(e, slotIndex, slotEl) {
     metrics,
     width,
     height,
-    touchOffset,
+    isTouch,
+    startClientX: e.clientX,
+    startClientY: e.clientY,
+    startCenterX: e.clientX,
+    startCenterY: e.clientY - touchOffset,
     anchor: null
   };
 
@@ -818,9 +844,25 @@ function startDrag(e, slotIndex, slotEl) {
 
 function moveDrag(e) {
   if (!dragState) return;
-  const { floatingEl, width, height, touchOffset, metrics, piece } = dragState;
-  const left = e.clientX - width / 2;
-  const top = e.clientY - height / 2 - touchOffset;
+  const {
+    floatingEl,
+    width,
+    height,
+    isTouch,
+    startClientX,
+    startClientY,
+    startCenterX,
+    startCenterY,
+    metrics,
+    piece
+  } = dragState;
+
+  const dx = e.clientX - startClientX;
+  const dy = e.clientY - startClientY;
+  const multX = isTouch ? TOUCH_DRAG_MULTIPLIER_X : 1;
+  const multY = isTouch ? TOUCH_DRAG_MULTIPLIER_Y : 1;
+  const left = startCenterX + dx * multX - width / 2;
+  const top = startCenterY + dy * multY - height / 2;
 
   floatingEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
 
@@ -1151,6 +1193,7 @@ function toggleSound() {
   updateSoundUI();
 }
 
+applyTheme(activeTheme);
 applyLanguage();
 window.addEventListener("pointermove", moveDrag);
 window.addEventListener("pointerup", endDrag);
