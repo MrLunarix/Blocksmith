@@ -1,6 +1,6 @@
 const GRID_SIZE = 8;
 const COMBO_GRACE_MOVES = 3;
-const TOUCH_OFFSET_CELLS = 3.0;
+const TOUCH_OFFSET_CELLS = 2.5;
 const TOUCH_DRAG_MULTIPLIER_X = 1.25;
 const TOUCH_DRAG_MULTIPLIER_Y = 1.35;
 const DEFAULT_THEME = "default";
