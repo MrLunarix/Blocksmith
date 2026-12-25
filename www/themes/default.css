@@ -1,0 +1,21 @@
+:root {
+  --bg: #0f1117;
+  --bg-top: #1b2234;
+  --panel: #181c26;
+  --surface-hover: #232a3b;
+  --border: #262e40;
+  --border-strong: #2e3850;
+  --border-hover: #3b4761;
+  --cell-empty: #222836;
+  --text: #f3f5fa;
+  --text-soft: #d6dceb;
+  --muted: #8a94a8;
+  --accent: #38bdf8;
+  --zen: #34d399;
+  --combo: #fde047;
+  --dot-off: #334155;
+  --overlay-bg: rgba(8, 10, 16, 0.78);
+  --btn-text: #0b1220;
+  --btn-classic: linear-gradient(135deg, #38bdf8, #818cf8);
+  --btn-zen: linear-gradient(135deg, #34d399, #2dd4bf);
+}
