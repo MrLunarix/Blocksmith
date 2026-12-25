@@ -69,14 +69,47 @@ jobs:
           p.write_text(t)
           EOF
 
-      - name: Build Debug APK
-        working-directory: android
+      - name: Set app version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          python3 - <<'EOF'
+          import os, pathlib, re
+          p = pathlib.Path("android/app/build.gradle")
+          t = p.read_text()
+          code = int(os.environ["RUN_NUMBER"])
+          name = os.environ["REF_NAME"].lstrip("v") if os.environ["REF_TYPE"] == "tag" else f"1.0.0-dev.{code}"
+          t = re.sub(r'versionCode\s+\d+', f'versionCode {code}', t, count=1)
+          t = re.sub(r'versionName\s+"[^"]*"', f'versionName "{name}"', t, count=1)
+          p.write_text(t)
+          EOF
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Blocksmith.apk
+      - name: Build and sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleRelease
+            cd ..
+            BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            "$BUILD_TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+            "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Blocksmith.apk aligned.apk
+            rm -f release.keystore aligned.apk
+          else
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            cd ..
+            cp android/app/build/outputs/apk/debug/app-debug.apk Blocksmith.apk
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
