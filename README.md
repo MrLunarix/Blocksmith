@@ -12,6 +12,10 @@ Made for anyone who just wants a cleaner look, smoother performance, and a tiny 
 - **Combo grace window** — You get 3 moves to keep a combo alive, plus an all-clear bonus when you empty the board.
 - **Easy translations** — All game text lives in `www/lang.js`.
 
+## Playing in the browser
+
+Play directly on [GitHub Pages](https://thelunarix.github.io/Blocksmith/) — no download needed.
+
 ## Playing locally
 
 Open `www/index.html` in any modern browser.
