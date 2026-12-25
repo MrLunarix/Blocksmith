@@ -3,6 +3,10 @@ const COMBO_GRACE_MOVES = 3;
 const TOUCH_OFFSET_CELLS = 2.5;
 const TOUCH_DRAG_MULTIPLIER_X = 1.25;
 const TOUCH_DRAG_MULTIPLIER_Y = 1.35;
+const DEFAULT_HAPTICS = 1;
+const HAPTICS_MIN = 0;
+const HAPTICS_MAX = 2;
+const HAPTICS_STEP = 0.25;
 const DEFAULT_THEME = "default";
 const AVAILABLE_THEMES = ["default"];
 const LANG = window.BLOCKSMITH_LANG;
@@ -10,6 +14,7 @@ const LANG = window.BLOCKSMITH_LANG;
 const STORAGE_KEYS = {
   best: "blocksmith_best",
   sound: "blocksmith_sound",
+  haptics: "blocksmith_haptics",
   mode: "blocksmith_mode",
   theme: "blocksmith_theme",
   zenSeen: "blocksmith_zen_seen",
@@ -122,6 +127,16 @@ const zenModalTitleEl = document.getElementById("zen-modal-title");
 const zenInfoListEl = document.getElementById("zen-info-list");
 const zenInfoBtn = document.getElementById("zen-info-btn");
 const zenOkBtn = document.getElementById("zen-ok-btn");
+const settingsModalEl = document.getElementById("settings-modal");
+const settingsModalTitleEl = document.getElementById("settings-modal-title");
+const settingsBtn = document.getElementById("settings-btn");
+const settingsOkBtn = document.getElementById("settings-ok-btn");
+const hapticsLabelEl = document.getElementById("haptics-label");
+const hapticsValueEl = document.getElementById("haptics-value");
+const hapticsSliderEl = document.getElementById("haptics-slider");
+const hapticsOffLabelEl = document.getElementById("haptics-off-label");
+const hapticsDefaultLabelEl = document.getElementById("haptics-default-label");
+const hapticsMaxLabelEl = document.getElementById("haptics-max-label");
 const modeBtn = document.getElementById("mode-btn");
 const soundBtn = document.getElementById("sound-btn");
 const restartBtn = document.getElementById("restart-btn");
@@ -132,6 +147,7 @@ const missingSounds = new Set();
 
 let mode = loadMode();
 let soundEnabled = loadSoundEnabled();
+let hapticLevel = loadHaptics();
 let activeTheme = loadTheme();
 let grid = [];
 let cellEls = [];
@@ -152,9 +168,13 @@ function formatText(template, vars = {}) {
 }
 
 function haptic(pattern) {
+  if (hapticLevel <= 0) return;
   try {
     if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      navigator.vibrate(pattern);
+      const scaled = Array.isArray(pattern)
+        ? pattern.map((ms, idx) => (idx % 2 === 0 ? Math.max(1, Math.round(ms * hapticLevel)) : ms))
+        : Math.max(1, Math.round(pattern * hapticLevel));
+      navigator.vibrate(scaled);
     }
   } catch {}
 }
@@ -167,6 +187,13 @@ function applyLanguage() {
   zenInfoBtn.title = LANG.zenInfoTitle;
   soundBtn.title = LANG.soundTitle;
   restartBtn.title = LANG.restartTitle;
+  settingsBtn.title = LANG.settingsTitle;
+  settingsModalTitleEl.textContent = LANG.settingsModalTitle;
+  settingsOkBtn.textContent = LANG.settingsDoneButton;
+  hapticsLabelEl.textContent = LANG.hapticsLabel;
+  hapticsOffLabelEl.textContent = LANG.hapticsOff;
+  hapticsDefaultLabelEl.textContent = LANG.hapticsDefaultLabel;
+  hapticsMaxLabelEl.textContent = LANG.hapticsMaxLabel;
   scoreLabelEl.textContent = LANG.scoreLabel;
   zenModalTitleEl.textContent = LANG.zenModalTitle;
   zenOkBtn.textContent = LANG.zenModalButton;
@@ -211,6 +238,48 @@ function loadSoundEnabled() {
 
 function saveSoundEnabled(val) {
   writeStorage(STORAGE_KEYS.sound, val ? "1" : "0");
+}
+
+function normalizeHaptics(value) {
+  const clamped = Math.min(HAPTICS_MAX, Math.max(HAPTICS_MIN, value));
+  return Math.round(clamped / HAPTICS_STEP) * HAPTICS_STEP;
+}
+
+function loadHaptics() {
+  const raw = readStorage(STORAGE_KEYS.haptics);
+  if (raw === null) return DEFAULT_HAPTICS;
+  const parsed = parseFloat(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_HAPTICS;
+  return normalizeHaptics(parsed);
+}
+
+function saveHaptics(val) {
+  writeStorage(STORAGE_KEYS.haptics, String(val));
+}
+
+function updateHapticsUI() {
+  hapticsSliderEl.value = String(hapticLevel);
+  const progress = ((hapticLevel - HAPTICS_MIN) / (HAPTICS_MAX - HAPTICS_MIN)) * 100;
+  hapticsSliderEl.style.setProperty("--range-progress", `${progress}%`);
+  hapticsValueEl.textContent = hapticLevel <= 0 ? LANG.hapticsOff : `${Math.round(hapticLevel * 100)}%`;
+}
+
+function handleHapticsInput() {
+  const next = normalizeHaptics(parseFloat(hapticsSliderEl.value));
+  if (next === hapticLevel) return;
+  hapticLevel = next;
+  saveHaptics(hapticLevel);
+  updateHapticsUI();
+  haptic(14);
+}
+
+function openSettingsModal() {
+  updateHapticsUI();
+  settingsModalEl.classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  settingsModalEl.classList.add("hidden");
 }
 
 function loadMode() {
@@ -1195,6 +1264,7 @@ function toggleSound() {
 
 applyTheme(activeTheme);
 applyLanguage();
+updateHapticsUI();
 window.addEventListener("pointermove", moveDrag);
 window.addEventListener("pointerup", endDrag);
 window.addEventListener("pointercancel", endDrag);
@@ -1207,6 +1277,12 @@ zenOkBtn.addEventListener("click", closeZenModal);
 zenModalEl.addEventListener("click", (e) => {
   if (e.target === zenModalEl) closeZenModal();
 });
+settingsBtn.addEventListener("click", openSettingsModal);
+settingsOkBtn.addEventListener("click", closeSettingsModal);
+settingsModalEl.addEventListener("click", (e) => {
+  if (e.target === settingsModalEl) closeSettingsModal();
+});
+hapticsSliderEl.addEventListener("input", handleHapticsInput);
 soundBtn.addEventListener("click", toggleSound);
 restartBtn.addEventListener("click", startGame);
 playAgainBtn.addEventListener("click", startGame);
