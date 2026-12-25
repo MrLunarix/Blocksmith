@@ -2,7 +2,9 @@ const GRID_SIZE = 8;
 const COMBO_GRACE_MOVES = 3;
 const TOUCH_OFFSET_CELLS = 2.35;
 const TOUCH_DRAG_MULTIPLIER_X = 1.25;
-const TOUCH_DRAG_MULTIPLIER_Y = 1.65;
+const TOUCH_DRAG_MULTIPLIER_Y = 1.75;
+const SNAP_RADIUS = 1.5;
+const BOARD_EDGE_MARGIN = 0.5;
 const DEFAULT_HAPTICS = 1;
 const HAPTICS_MIN = 0;
 const HAPTICS_MAX = 2;
@@ -440,6 +442,63 @@ function canPlaceOnGrid(targetGrid, coords, startRow, startCol) {
 
 function canPlace(piece, startRow, startCol) {
   return canPlaceOnGrid(grid, piece.coords, startRow, startCol);
+}
+
+function findNearestValidAnchor(piece, left, top, width, height, metrics) {
+  const boardLeft = metrics.originX;
+  const boardTop = metrics.originY;
+  const boardRight = metrics.originX + GRID_SIZE * metrics.step - metrics.gap;
+  const boardBottom = metrics.originY + GRID_SIZE * metrics.step - metrics.gap;
+  const margin = metrics.step * BOARD_EDGE_MARGIN;
+  const centerX = left + width / 2;
+  const centerY = top + height / 2;
+
+  if (
+    centerX < boardLeft - margin ||
+    centerX > boardRight + margin ||
+    centerY < boardTop - margin ||
+    centerY > boardBottom + margin
+  ) {
+    return null;
+  }
+
+  const floatRow = (top - metrics.originY) / metrics.step;
+  const floatCol = (left - metrics.originX) / metrics.step;
+  const roundRow = Math.round(floatRow);
+  const roundCol = Math.round(floatCol);
+
+  if (canPlace(piece, roundRow, roundCol)) {
+    return { row: roundRow, col: roundCol };
+  }
+
+  const clampedRow = Math.min(GRID_SIZE - piece.rows, Math.max(0, roundRow));
+  const clampedCol = Math.min(GRID_SIZE - piece.cols, Math.max(0, roundCol));
+
+  if (canPlace(piece, clampedRow, clampedCol)) {
+    return { row: clampedRow, col: clampedCol };
+  }
+
+  const maxDistSq = SNAP_RADIUS * SNAP_RADIUS;
+  let bestAnchor = null;
+  let bestExactDistSq = Infinity;
+
+  for (let r = 0; r <= GRID_SIZE - piece.rows; r++) {
+    for (let c = 0; c <= GRID_SIZE - piece.cols; c++) {
+      const cdr = r - clampedRow;
+      const cdc = c - clampedCol;
+      if (cdr * cdr + cdc * cdc > maxDistSq) continue;
+      if (!canPlace(piece, r, c)) continue;
+      const edr = r - floatRow;
+      const edc = c - floatCol;
+      const exactDistSq = edr * edr + edc * edc;
+      if (exactDistSq < bestExactDistSq) {
+        bestExactDistSq = exactDistSq;
+        bestAnchor = { row: r, col: c };
+      }
+    }
+  }
+
+  return bestAnchor;
 }
 
 function simulateMove(targetGrid, coords, startRow, startCol) {
@@ -935,14 +994,12 @@ function moveDrag(e) {
 
   floatingEl.style.transform = `translate3d(${left}px, ${top}px, 0)`;
 
-  const col = Math.round((left - metrics.originX) / metrics.step);
-  const row = Math.round((top - metrics.originY) / metrics.step);
-
   renderBoard();
 
-  if (canPlace(piece, row, col)) {
-    dragState.anchor = { row, col };
-    highlightPreview(piece, row, col);
+  const anchor = findNearestValidAnchor(piece, left, top, width, height, metrics);
+  if (anchor) {
+    dragState.anchor = anchor;
+    highlightPreview(piece, anchor.row, anchor.col);
   } else {
     dragState.anchor = null;
   }
