@@ -45,6 +45,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Generate Android icons
+        run: |
+          if [ -f assets/icon-only.png ]; then
+            npm install --no-save @capacitor/assets@4
+            npx capacitor-assets generate --android --iconBackgroundColor "#0f1117"
+          fi
+
       - name: Lock portrait orientation
         run: |
           python3 - <<'EOF'
