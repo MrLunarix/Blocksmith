@@ -31,6 +31,9 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
       - name: Accept Android SDK licenses
         run: |
           if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
@@ -95,22 +98,6 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
-            python3 - <<'EOF'
-          import os, hashlib, pathlib
-          ks = pathlib.Path("release.keystore").read_bytes()
-          kp = os.environ.get("KEYSTORE_PASSWORD", "")
-          keyp = os.environ.get("KEY_PASSWORD", "")
-          al = os.environ.get("KEY_ALIAS", "")
-          print("keystore_bytes:", len(ks))
-          print("keystore_sha256:", hashlib.sha256(ks).hexdigest())
-          print("ks_pass_len:", len(kp))
-          print("key_pass_len:", len(keyp))
-          print("alias_len:", len(al))
-          print("passwords_match:", kp == keyp)
-          print("ks_pass_has_non_ascii:", any(ord(c) > 127 for c in kp))
-          print("ks_pass_has_ws_edge:", kp != kp.strip())
-          EOF
-            keytool -list -keystore release.keystore -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS"
             cd android
             chmod +x gradlew
             ./gradlew assembleRelease
