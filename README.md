@@ -6,7 +6,7 @@ Made for anyone who just wants a cleaner look, smoother performance, and a tiny 
 
 ## What it has
 
-- **Classic & Zen modes** — Classic plays until you run out of moves and tracks your best score. Zen replaces stuck pieces with ones that fit so you can keep playing without saving high scores.
+- **Classic & Zen modes** — Classic plays until you run out of moves and tracks your best score. Zen replaces stuck pieces with ones that fit so you can keep playing without having a game over.
 - **Smart piece generator** — Picks trays by simulating moves on the current board, favoring pieces that clear lines or fit cleanly into tight gaps.
 - **Auto-save** — Your board, current tray, score, combo streak, sound toggle, and last selected mode are saved automatically. Classic and Zen saves are kept separate.
 - **Combo grace window** — You get 3 moves to keep a combo alive, plus an all-clear bonus when you empty the board.
