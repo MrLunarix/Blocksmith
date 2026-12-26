@@ -15,8 +15,17 @@ window.BLOCKSMITH_LANG = {
   hapticsOff: "OFF",
   hapticsDefaultLabel: "DEFAULT",
   hapticsMaxLabel: "2X",
+  resetProgressButton: "RESET PROGRESS",
+  resetModalTitle: "RESET PROGRESS?",
+  resetModalDesc: "This will permanently delete your best score, best combo, and saved games for both Classic and Zen modes.",
+  resetCancelButton: "CANCEL",
+  resetConfirmWait: "RESET ({seconds}s)",
+  resetConfirmButton: "RESET",
+  toastProgressReset: "PROGRESS RESET",
   scoreLabel: "SCORE",
   bestLabel: "BEST",
+  bestComboLabel: "BEST COMBO",
+  maxComboMini: "MAX x{combo}",
   unrankedLabel: "UNRANKED",
   zenModalTitle: "ZEN MODE",
   zenModalItems: [
@@ -31,5 +40,8 @@ window.BLOCKSMITH_LANG = {
   toastCombo: "{combo}x COMBO! +{points}",
   toastLines: "{lines}x LINES! +{points}",
   toastPoints: "+{points}",
-  toastRescued: "RESCUED!"
+  toastRescued: "RESCUED!",
+  toastNewBestScore: "NEW BEST!",
+  toastNewBestCombo: "NEW BEST COMBO! x{combo}",
+  toastNewBestBoth: "NEW BEST & COMBO!"
 };
