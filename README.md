@@ -26,7 +26,7 @@ Open `www/index.html` in any modern browser.
 
 ## License
 
-Licensed under [CC BY-NC-SA 4.0](LICENSE.md) — you may share and adapt this project for non-commercial purposes as long as you credit **MrLunarix** and keep the same license on your changes. The copyright holder retains full commercial rights.
+Licensed under [PolyForm Noncommercial 1.0.0](LICENSE.md). You are free to use, modify, and share Blocksmith for noncommercial purposes as long as you keep the license and credit notice intact. Commercial rights remain reserved by **MrLunarix**.
 
 ## Credits
 
