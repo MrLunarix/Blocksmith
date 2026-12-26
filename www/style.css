@@ -1013,13 +1013,37 @@ body {
 }
 
 .slider-labels {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  position: relative;
+  height: 12px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.8px;
   color: var(--muted);
+}
+
+.slider-labels span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.slider-labels .lbl-start {
+  left: 0;
+}
+
+.slider-labels .lbl-mid {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.slider-labels .lbl-grid-default {
+  left: calc(11px + (100% - 22px) / 3);
+  transform: translateX(-50%);
+  color: var(--accent);
+}
+
+.slider-labels .lbl-end {
+  right: 0;
 }
 
 .grid-warning {
