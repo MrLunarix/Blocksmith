@@ -61,7 +61,7 @@ jobs:
             cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           fi
 
-      - name: Lock portrait orientation
+      - name: Configure Android manifest
         run: |
           python3 - <<'EOF'
           import pathlib, re
@@ -69,10 +69,13 @@ jobs:
           t = p.read_text()
           if "screenOrientation" not in t:
               t = re.sub(r'(<activity\b[^>]*MainActivity[^>]*)(>)', r'\1 android:screenOrientation="portrait"\2', t, count=1)
+          if "android.permission.VIBRATE" not in t:
+              t = t.replace("</manifest>", '    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>', 1)
           p.write_text(t)
           EOF
 
       - name: Set app version
+        id: version
         env:
           RUN_NUMBER: ${{ github.run_number }}
           REF_NAME: ${{ github.ref_name }}
@@ -83,10 +86,14 @@ jobs:
           p = pathlib.Path("android/app/build.gradle")
           t = p.read_text()
           code = int(os.environ["RUN_NUMBER"])
-          name = os.environ["REF_NAME"].lstrip("v") if os.environ["REF_TYPE"] == "tag" else f"1.0.0-dev.{code}"
+          is_tag = os.environ["REF_TYPE"] == "tag"
+          name = os.environ["REF_NAME"].lstrip("v") if is_tag else f"1.0.0-dev.{code}"
+          apk_name = f"Blocksmith_{name}.apk" if is_tag else "Blocksmith.apk"
           t = re.sub(r'versionCode\s+\d+', f'versionCode {code}', t, count=1)
           t = re.sub(r'versionName\s+"[^"]*"', f'versionName "{name}"', t, count=1)
           p.write_text(t)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"apk_name={apk_name}\n")
           EOF
 
       - name: Build and sign APK
@@ -96,6 +103,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          APK_NAME="${{ steps.version.outputs.apk_name }}"
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > release.keystore
             cd android
@@ -104,25 +112,24 @@ jobs:
             cd ..
             BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
             "$BUILD_TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-            "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Blocksmith.apk aligned.apk
+            "$BUILD_TOOLS/apksigner" sign --ks release.keystore --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$APK_NAME" aligned.apk
             rm -f release.keystore aligned.apk
           else
             cd android
             chmod +x gradlew
             ./gradlew assembleDebug
             cd ..
-            cp android/app/build/outputs/apk/debug/app-debug.apk Blocksmith.apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v7
         with:
-          path: Blocksmith.apk
+          path: ${{ steps.version.outputs.apk_name }}
           archive: false
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: Blocksmith.apk
-          generate_release_notes: true
+          files: ${{ steps.version.outputs.apk_name }}
