@@ -2,14 +2,17 @@
 
 A free, source-available, ad-free, lightweight alternative to [Block Blast!](https://play.google.com/store/apps/details?id=com.block.juggle&pcampaignid=web_share) built with plain HTML, CSS, and JavaScript, packaged for Android with Capacitor.
 
-Made for anyone who just wants a cleaner look, smoother performance, and a tiny ~5 MB app instead of a bloated game full of ads.
+Made for anyone who just wants a cleaner look, smoother performance, resizable boards, and a tiny ~5 MB app instead of a bloated game full of ads.
 
 ## What it has
 
-- **Classic & Zen modes** — Classic plays until you run out of moves and tracks your best score. Zen replaces stuck pieces with ones that fit so you can keep playing without having a game over.
-- **Smart piece generator** — Picks trays by simulating moves on the current board, favoring pieces that clear lines or fit cleanly into tight gaps.
-- **Auto-save** — Your board, current tray, score, combo streak, sound toggle, haptic strength, and last selected mode are saved automatically. Classic and Zen saves are kept separate.
-- **Combo grace window** — You get 3 moves to keep a combo alive, plus an all-clear bonus when you empty the board.
+- **Resizable grid (`4×4` to `16×16`)** — Not locked to `8×8`. Switch between quick, tight `4×4` rounds and massive `16×16` boards straight from Settings.
+- **Classic & Zen modes** — Classic tracks your best score and best combo until you run out of moves. Zen replaces stuck pieces with ones that fit so you can keep playing without a game over.
+- **Scaling combo grace window** — Starts at 1 move and grows logarithmically as your combo climbs (e.g. 5 moves at `16x–31x`), shown with a live progress bar and an urgency warning on the last move.
+- **Smart piece generator & color variety** — Picks trays by simulating moves on the current board (favoring clean fits and line clears) and keeps each 3-piece tray in distinct colors.
+- **Punchy clear effects & record animations** — Block-colored shard bursts, line sweep flashes, subtle screen shake on big combos, all-clear confetti, and `NEW BEST!` animations for both score and combo.
+- **Custom controls & haptics** — Adjust haptics, touch offset, and separate X/Y drag speeds in Settings.
+- **Auto-save & safe reset** — Classic and Zen boards, best score, best combo, and all settings save automatically on your device, with a 5-second confirmation prompt if you ever want to reset progress.
 - **Easy translations** — All game text lives in `www/lang.js`.
 
 ## Download for Android
