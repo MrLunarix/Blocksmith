@@ -1,14 +1,16 @@
-const GRID_SIZE = 8;
-const TOUCH_OFFSET_CELLS = 2.15;
-const TOUCH_DRAG_MULTIPLIER_X = 1.25;
-const TOUCH_DRAG_MULTIPLIER_Y = 1.75;
+const DEFAULT_GRID_SIZE = 8;
+const GRID_MIN = 4;
+const GRID_MAX = 16;
+const DEFAULT_TOUCH_OFFSET = 2.15;
+const DEFAULT_TOUCH_MULT_X = 1.25;
+const DEFAULT_TOUCH_MULT_Y = 1.75;
 const SNAP_RADIUS = 1.5;
 const BOARD_EDGE_MARGIN = 0.5;
 const RESET_CONFIRM_SECONDS = 5;
-const DEFAULT_HAPTICS = 1;
-const HAPTICS_MIN = 0;
-const HAPTICS_MAX = 2;
-const HAPTICS_STEP = 0.25;
+const DEFAULT_SCALE = 1;
+const SCALE_MIN = 0;
+const SCALE_MAX = 2;
+const SCALE_STEP = 0.25;
 const DEFAULT_THEME = "default";
 const AVAILABLE_THEMES = ["default"];
 const LANG = window.BLOCKSMITH_LANG;
@@ -18,6 +20,10 @@ const STORAGE_KEYS = {
   bestCombo: "blocksmith_best_combo",
   sound: "blocksmith_sound",
   haptics: "blocksmith_haptics",
+  touchOffset: "blocksmith_touch_offset",
+  touchMultX: "blocksmith_touch_mult_x",
+  touchMultY: "blocksmith_touch_mult_y",
+  gridSize: "blocksmith_grid_size",
   mode: "blocksmith_mode",
   theme: "blocksmith_theme",
   zenSeen: "blocksmith_zen_seen",
@@ -97,13 +103,17 @@ const SHAPES = [
 
 const SHAPE_META = SHAPES.map((coords) => {
   const localSet = new Set(coords.map(([r, c]) => `${r},${c}`));
+  let maxR = 0;
+  let maxC = 0;
   let perimeter = 0;
   for (const [r, c] of coords) {
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
     for (const [dr, dc] of DIRS) {
       if (!localSet.has(`${r + dr},${c + dc}`)) perimeter += 1;
     }
   }
-  return { coords, localSet, perimeter };
+  return { coords, localSet, perimeter, rows: maxR + 1, cols: maxC + 1 };
 });
 
 const themeLinkEl = document.getElementById("theme-link");
@@ -152,9 +162,21 @@ const resetConfirmBtn = document.getElementById("reset-confirm-btn");
 const hapticsLabelEl = document.getElementById("haptics-label");
 const hapticsValueEl = document.getElementById("haptics-value");
 const hapticsSliderEl = document.getElementById("haptics-slider");
-const hapticsOffLabelEl = document.getElementById("haptics-off-label");
-const hapticsDefaultLabelEl = document.getElementById("haptics-default-label");
-const hapticsMaxLabelEl = document.getElementById("haptics-max-label");
+const touchOffsetLabelEl = document.getElementById("touch-offset-label");
+const touchOffsetValueEl = document.getElementById("touch-offset-value");
+const touchOffsetSliderEl = document.getElementById("touch-offset-slider");
+const dragXLabelEl = document.getElementById("drag-x-label");
+const dragXValueEl = document.getElementById("drag-x-value");
+const dragXSliderEl = document.getElementById("drag-x-slider");
+const dragYLabelEl = document.getElementById("drag-y-label");
+const dragYValueEl = document.getElementById("drag-y-value");
+const dragYSliderEl = document.getElementById("drag-y-slider");
+const gridSizeLabelEl = document.getElementById("grid-size-label");
+const gridSizeValueEl = document.getElementById("grid-size-value");
+const gridSizeSliderEl = document.getElementById("grid-size-slider");
+const gridSizeWarningWrapEl = document.getElementById("grid-size-warning-wrap");
+const gridSizeWarningEl = document.getElementById("grid-size-warning");
+const gridSizeApplyBtn = document.getElementById("grid-size-apply-btn");
 const modeBtn = document.getElementById("mode-btn");
 const soundBtn = document.getElementById("sound-btn");
 const restartBtn = document.getElementById("restart-btn");
@@ -163,9 +185,14 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const soundCache = {};
 const missingSounds = new Set();
 
+let gridSize = loadGridSize();
+let pendingGridSize = gridSize;
 let mode = loadMode();
 let soundEnabled = loadSoundEnabled();
-let hapticLevel = loadHaptics();
+let hapticLevel = loadScale(STORAGE_KEYS.haptics);
+let touchOffsetScale = loadScale(STORAGE_KEYS.touchOffset);
+let touchMultXScale = loadScale(STORAGE_KEYS.touchMultX);
+let touchMultYScale = loadScale(STORAGE_KEYS.touchMultY);
 let activeTheme = loadTheme();
 let grid = [];
 let cellEls = [];
@@ -182,6 +209,7 @@ let dragState = null;
 let resetCountdown = 0;
 let resetTimerId = null;
 let shakeTimerId = null;
+let comboPopTimerId = null;
 
 function getComboMaxGrace(currentCombo) {
   if (currentCombo <= 0) return 0;
@@ -220,9 +248,21 @@ function applyLanguage() {
   settingsModalTitleEl.textContent = LANG.settingsModalTitle;
   settingsOkBtn.textContent = LANG.settingsDoneButton;
   hapticsLabelEl.textContent = LANG.hapticsLabel;
-  hapticsOffLabelEl.textContent = LANG.hapticsOff;
-  hapticsDefaultLabelEl.textContent = LANG.hapticsDefaultLabel;
-  hapticsMaxLabelEl.textContent = LANG.hapticsMaxLabel;
+  touchOffsetLabelEl.textContent = LANG.touchOffsetLabel;
+  dragXLabelEl.textContent = LANG.dragXLabel;
+  dragYLabelEl.textContent = LANG.dragYLabel;
+  gridSizeLabelEl.textContent = LANG.gridSizeLabel;
+  gridSizeWarningEl.textContent = LANG.gridSizeWarning;
+  gridSizeApplyBtn.textContent = LANG.gridSizeApplyButton;
+  document.querySelectorAll(".lbl-off").forEach((el) => {
+    el.textContent = LANG.sliderOff;
+  });
+  document.querySelectorAll(".lbl-default").forEach((el) => {
+    el.textContent = LANG.sliderDefault;
+  });
+  document.querySelectorAll(".lbl-max").forEach((el) => {
+    el.textContent = LANG.sliderMax;
+  });
   resetProgressBtn.textContent = LANG.resetProgressButton;
   resetModalTitleEl.textContent = LANG.resetModalTitle;
   resetModalDescEl.textContent = LANG.resetModalDesc;
@@ -288,45 +328,139 @@ function saveSoundEnabled(val) {
   writeStorage(STORAGE_KEYS.sound, val ? "1" : "0");
 }
 
-function normalizeHaptics(value) {
-  const clamped = Math.min(HAPTICS_MAX, Math.max(HAPTICS_MIN, value));
-  return Math.round(clamped / HAPTICS_STEP) * HAPTICS_STEP;
+function normalizeScale(value) {
+  const clamped = Math.min(SCALE_MAX, Math.max(SCALE_MIN, value));
+  return Math.round(clamped / SCALE_STEP) * SCALE_STEP;
 }
 
-function loadHaptics() {
-  const raw = readStorage(STORAGE_KEYS.haptics);
-  if (raw === null) return DEFAULT_HAPTICS;
+function loadScale(key) {
+  const raw = readStorage(key);
+  if (raw === null) return DEFAULT_SCALE;
   const parsed = parseFloat(raw);
-  if (!Number.isFinite(parsed)) return DEFAULT_HAPTICS;
-  return normalizeHaptics(parsed);
+  if (!Number.isFinite(parsed)) return DEFAULT_SCALE;
+  return normalizeScale(parsed);
 }
 
-function saveHaptics(val) {
-  writeStorage(STORAGE_KEYS.haptics, String(val));
+function loadGridSize() {
+  const raw = readStorage(STORAGE_KEYS.gridSize);
+  if (raw === null) return DEFAULT_GRID_SIZE;
+  const parsed = parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_GRID_SIZE;
+  return Math.min(GRID_MAX, Math.max(GRID_MIN, parsed));
 }
 
-function updateHapticsUI() {
+function saveGridSize(val) {
+  writeStorage(STORAGE_KEYS.gridSize, String(val));
+}
+
+function updateBoardMetricsCSS() {
+  const gameWidth = Math.min(window.innerWidth, 497);
+  const innerWidth = gameWidth - 46;
+  const gap = gridSize >= 13 ? 2 : gridSize >= 10 ? 3 : gameWidth >= 497 ? 5 : Math.max(3, Math.round(innerWidth * 0.0115));
+  const rawCell = Math.floor((innerWidth - gap * (gridSize - 1)) / gridSize);
+  const maxCell = gridSize < 8 ? 112 : 52;
+  const cellSize = Math.max(12, Math.min(maxCell, rawCell));
+  const radius = Math.max(3, Math.round(cellSize * 0.16));
+  const bevel = cellSize <= 22 ? 1 : cellSize <= 34 ? 2 : 3;
+
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--grid-size", String(gridSize));
+  rootStyle.setProperty("--gap", `${gap}px`);
+  rootStyle.setProperty("--cell-size", `${cellSize}px`);
+  rootStyle.setProperty("--cell-radius", `${radius}px`);
+  rootStyle.setProperty("--cell-bevel", `${bevel}px`);
+}
+
+function setSliderProgress(sliderEl, value, min, max) {
+  const progress = ((value - min) / (max - min)) * 100;
+  sliderEl.style.setProperty("--range-progress", `${progress}%`);
+}
+
+function updateSettingsUI() {
   hapticsSliderEl.value = String(hapticLevel);
-  const progress = ((hapticLevel - HAPTICS_MIN) / (HAPTICS_MAX - HAPTICS_MIN)) * 100;
-  hapticsSliderEl.style.setProperty("--range-progress", `${progress}%`);
-  hapticsValueEl.textContent = hapticLevel <= 0 ? LANG.hapticsOff : `${Math.round(hapticLevel * 100)}%`;
+  setSliderProgress(hapticsSliderEl, hapticLevel, SCALE_MIN, SCALE_MAX);
+  hapticsValueEl.textContent = hapticLevel <= 0 ? LANG.sliderOff : `${Math.round(hapticLevel * 100)}%`;
+
+  touchOffsetSliderEl.value = String(touchOffsetScale);
+  setSliderProgress(touchOffsetSliderEl, touchOffsetScale, SCALE_MIN, SCALE_MAX);
+  const effOffset = DEFAULT_TOUCH_OFFSET * touchOffsetScale;
+  touchOffsetValueEl.textContent = touchOffsetScale <= 0 ? LANG.sliderOff : effOffset.toFixed(2);
+
+  dragXSliderEl.value = String(touchMultXScale);
+  setSliderProgress(dragXSliderEl, touchMultXScale, SCALE_MIN, SCALE_MAX);
+  const effX = DEFAULT_TOUCH_MULT_X * touchMultXScale;
+  dragXValueEl.textContent = touchMultXScale <= 0 ? LANG.sliderOff : `${effX.toFixed(2)}x`;
+
+  dragYSliderEl.value = String(touchMultYScale);
+  setSliderProgress(dragYSliderEl, touchMultYScale, SCALE_MIN, SCALE_MAX);
+  const effY = DEFAULT_TOUCH_MULT_Y * touchMultYScale;
+  dragYValueEl.textContent = touchMultYScale <= 0 ? LANG.sliderOff : `${effY.toFixed(2)}x`;
+
+  gridSizeSliderEl.value = String(pendingGridSize);
+  setSliderProgress(gridSizeSliderEl, pendingGridSize, GRID_MIN, GRID_MAX);
+  gridSizeValueEl.textContent = `${pendingGridSize}×${pendingGridSize}`;
+  gridSizeWarningWrapEl.classList.toggle("hidden", pendingGridSize === gridSize);
 }
 
 function handleHapticsInput() {
-  const next = normalizeHaptics(parseFloat(hapticsSliderEl.value));
+  const next = normalizeScale(parseFloat(hapticsSliderEl.value));
   if (next === hapticLevel) return;
   hapticLevel = next;
-  saveHaptics(hapticLevel);
-  updateHapticsUI();
+  writeStorage(STORAGE_KEYS.haptics, String(hapticLevel));
+  updateSettingsUI();
   haptic(14);
 }
 
+function handleTouchOffsetInput() {
+  const next = normalizeScale(parseFloat(touchOffsetSliderEl.value));
+  if (next === touchOffsetScale) return;
+  touchOffsetScale = next;
+  writeStorage(STORAGE_KEYS.touchOffset, String(touchOffsetScale));
+  updateSettingsUI();
+}
+
+function handleDragXInput() {
+  const next = normalizeScale(parseFloat(dragXSliderEl.value));
+  if (next === touchMultXScale) return;
+  touchMultXScale = next;
+  writeStorage(STORAGE_KEYS.touchMultX, String(touchMultXScale));
+  updateSettingsUI();
+}
+
+function handleDragYInput() {
+  const next = normalizeScale(parseFloat(dragYSliderEl.value));
+  if (next === touchMultYScale) return;
+  touchMultYScale = next;
+  writeStorage(STORAGE_KEYS.touchMultY, String(touchMultYScale));
+  updateSettingsUI();
+}
+
+function handleGridSizeInput() {
+  const next = Math.min(GRID_MAX, Math.max(GRID_MIN, parseInt(gridSizeSliderEl.value, 10) || DEFAULT_GRID_SIZE));
+  if (next === pendingGridSize) return;
+  pendingGridSize = next;
+  updateSettingsUI();
+}
+
+function applyGridSizeChange() {
+  if (pendingGridSize === gridSize) return;
+  gridSize = pendingGridSize;
+  saveGridSize(gridSize);
+  removeStorage(STORAGE_KEYS.stateClassic);
+  removeStorage(STORAGE_KEYS.stateZen);
+  closeSettingsModal();
+  updateBoardMetricsCSS();
+  startGame();
+}
+
 function openSettingsModal() {
-  updateHapticsUI();
+  pendingGridSize = gridSize;
+  updateSettingsUI();
   settingsModalEl.classList.remove("hidden");
 }
 
 function closeSettingsModal() {
+  pendingGridSize = gridSize;
   settingsModalEl.classList.add("hidden");
 }
 
@@ -418,6 +552,7 @@ function getStateKey(targetMode) {
 
 function saveGameState() {
   const payload = {
+    gridSize,
     grid,
     slots,
     score,
@@ -446,9 +581,9 @@ function loadGameState(targetMode) {
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object") return null;
     if (data.isGameOver) return null;
-    if (!Array.isArray(data.grid) || data.grid.length !== GRID_SIZE) return null;
+    if (!Array.isArray(data.grid) || data.grid.length !== gridSize) return null;
     for (const row of data.grid) {
-      if (!Array.isArray(row) || row.length !== GRID_SIZE) return null;
+      if (!Array.isArray(row) || row.length !== gridSize) return null;
       for (const cell of row) {
         if (cell !== null && typeof cell !== "string") return null;
       }
@@ -549,7 +684,7 @@ function canPlaceOnGrid(targetGrid, coords, startRow, startCol) {
   for (const [dr, dc] of coords) {
     const r = startRow + dr;
     const c = startCol + dc;
-    if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return false;
+    if (r < 0 || r >= gridSize || c < 0 || c >= gridSize) return false;
     if (targetGrid[r][c] !== null) return false;
   }
   return true;
@@ -562,8 +697,8 @@ function canPlace(piece, startRow, startCol) {
 function findNearestValidAnchor(piece, left, top, width, height, metrics) {
   const boardLeft = metrics.originX;
   const boardTop = metrics.originY;
-  const boardRight = metrics.originX + GRID_SIZE * metrics.step - metrics.gap;
-  const boardBottom = metrics.originY + GRID_SIZE * metrics.step - metrics.gap;
+  const boardRight = metrics.originX + gridSize * metrics.step - metrics.gap;
+  const boardBottom = metrics.originY + gridSize * metrics.step - metrics.gap;
   const margin = metrics.step * BOARD_EDGE_MARGIN;
   const centerX = left + width / 2;
   const centerY = top + height / 2;
@@ -586,10 +721,10 @@ function findNearestValidAnchor(piece, left, top, width, height, metrics) {
     return { row: roundRow, col: roundCol };
   }
 
-  const clampedRow = Math.min(GRID_SIZE - piece.rows, Math.max(0, roundRow));
-  const clampedCol = Math.min(GRID_SIZE - piece.cols, Math.max(0, roundCol));
+  const clampedRow = Math.min(gridSize - piece.rows, Math.max(0, roundRow));
+  const clampedCol = Math.min(gridSize - piece.cols, Math.max(0, roundCol));
 
-  if (canPlace(piece, clampedRow, clampedCol)) {
+  if (clampedRow >= 0 && clampedCol >= 0 && canPlace(piece, clampedRow, clampedCol)) {
     return { row: clampedRow, col: clampedCol };
   }
 
@@ -597,8 +732,8 @@ function findNearestValidAnchor(piece, left, top, width, height, metrics) {
   let bestAnchor = null;
   let bestExactDistSq = Infinity;
 
-  for (let r = 0; r <= GRID_SIZE - piece.rows; r++) {
-    for (let c = 0; c <= GRID_SIZE - piece.cols; c++) {
+  for (let r = 0; r <= gridSize - piece.rows; r++) {
+    for (let c = 0; c <= gridSize - piece.cols; c++) {
       const cdr = r - clampedRow;
       const cdc = c - clampedCol;
       if (cdr * cdr + cdc * cdc > maxDistSq) continue;
@@ -624,12 +759,12 @@ function simulateMove(targetGrid, coords, startRow, startCol) {
 
   const fullRows = [];
   const fullCols = [];
-  for (let r = 0; r < GRID_SIZE; r++) {
+  for (let r = 0; r < gridSize; r++) {
     if (next[r].every((cell) => cell !== null)) fullRows.push(r);
   }
-  for (let c = 0; c < GRID_SIZE; c++) {
+  for (let c = 0; c < gridSize; c++) {
     let full = true;
-    for (let r = 0; r < GRID_SIZE; r++) {
+    for (let r = 0; r < gridSize; r++) {
       if (next[r][c] === null) {
         full = false;
         break;
@@ -638,20 +773,31 @@ function simulateMove(targetGrid, coords, startRow, startCol) {
     if (full) fullCols.push(c);
   }
 
+  let clearedCells = 0;
   for (const r of fullRows) {
-    for (let c = 0; c < GRID_SIZE; c++) next[r][c] = null;
+    for (let c = 0; c < gridSize; c++) {
+      if (next[r][c] !== null) {
+        next[r][c] = null;
+        clearedCells += 1;
+      }
+    }
   }
   for (const c of fullCols) {
-    for (let r = 0; r < GRID_SIZE; r++) next[r][c] = null;
+    for (let r = 0; r < gridSize; r++) {
+      if (next[r][c] !== null) {
+        next[r][c] = null;
+        clearedCells += 1;
+      }
+    }
   }
 
-  return { nextGrid: next, clearedLines: fullRows.length + fullCols.length };
+  return { nextGrid: next, clearedLines: fullRows.length + fullCols.length, clearedCells };
 }
 
 function countFilledCells(targetGrid) {
   let count = 0;
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       if (targetGrid[r][c] !== null) count += 1;
     }
   }
@@ -660,14 +806,14 @@ function countFilledCells(targetGrid) {
 
 function countIsolatedHoles(targetGrid) {
   let holes = 0;
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       if (targetGrid[r][c] !== null) continue;
       let surrounded = true;
       for (const [dr, dc] of DIRS) {
         const nr = r + dr;
         const nc = c + dc;
-        if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE && targetGrid[nr][nc] === null) {
+        if (nr >= 0 && nr < gridSize && nc >= 0 && nc < gridSize && targetGrid[nr][nc] === null) {
           surrounded = false;
           break;
         }
@@ -680,19 +826,19 @@ function countIsolatedHoles(targetGrid) {
 
 function countNearFullLines(targetGrid) {
   let near = 0;
-  for (let r = 0; r < GRID_SIZE; r++) {
+  for (let r = 0; r < gridSize; r++) {
     let filled = 0;
-    for (let c = 0; c < GRID_SIZE; c++) {
+    for (let c = 0; c < gridSize; c++) {
       if (targetGrid[r][c] !== null) filled += 1;
     }
-    if (filled === GRID_SIZE - 1) near += 1;
+    if (filled === gridSize - 1) near += 1;
   }
-  for (let c = 0; c < GRID_SIZE; c++) {
+  for (let c = 0; c < gridSize; c++) {
     let filled = 0;
-    for (let r = 0; r < GRID_SIZE; r++) {
+    for (let r = 0; r < gridSize; r++) {
       if (targetGrid[r][c] !== null) filled += 1;
     }
-    if (filled === GRID_SIZE - 1) near += 1;
+    if (filled === gridSize - 1) near += 1;
   }
   return near;
 }
@@ -707,7 +853,7 @@ function computeSnugness(targetGrid, meta, startRow, startCol) {
       if (meta.localSet.has(`${dr + vr},${dc + vc}`)) continue;
       const ar = nr + vr;
       const ac = nc + vc;
-      if (ar < 0 || ar >= GRID_SIZE || ac < 0 || ac >= GRID_SIZE) {
+      if (ar < 0 || ar >= gridSize || ac < 0 || ac >= gridSize) {
         weightedContact += 0.65;
       } else if (targetGrid[ar][ac] !== null) {
         weightedContact += 1.0;
@@ -720,78 +866,105 @@ function computeSnugness(targetGrid, meta, startRow, startCol) {
   return { snugRatio, blockRatio };
 }
 
-function evaluateShape(targetGrid, shapeIndex, holesBefore, nearBefore) {
+function evaluateShape(targetGrid, shapeIndex, filledBefore, holesBefore, nearBefore) {
   const meta = SHAPE_META[shapeIndex];
+  if (meta.rows > gridSize || meta.cols > gridSize) return null;
   const coords = meta.coords;
+  const totalCells = gridSize * gridSize;
+  const bigGrid = gridSize >= 12;
   let bestScore = -Infinity;
   let bestMove = null;
   let bestSnug = 0;
   let bestLines = 0;
 
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      if (!canPlaceOnGrid(targetGrid, coords, r, c)) continue;
-      const { nextGrid, clearedLines } = simulateMove(targetGrid, coords, r, c);
-      const { snugRatio, blockRatio } = computeSnugness(targetGrid, meta, r, c);
-      const holesAfter = countIsolatedHoles(nextGrid);
-      const holeDelta = holesBefore - holesAfter;
-      const nearAfter = countNearFullLines(nextGrid);
-      const nearDelta = nearAfter - nearBefore;
-      const remainingFilled = countFilledCells(nextGrid);
-
-      let fitScore = 0;
-
-      if (snugRatio >= 0.99 && blockRatio >= 0.5) {
-        fitScore += 62 + coords.length * 6;
-      } else if (snugRatio >= 0.85 && blockRatio >= 0.45) {
-        fitScore += 42 + coords.length * 4;
-      } else if (snugRatio >= 0.72 && blockRatio >= 0.35) {
-        fitScore += 24 + coords.length * 2.5;
-      } else if (snugRatio >= 0.58) {
-        fitScore += 10 + snugRatio * 12;
-      } else {
-        fitScore += snugRatio * 8;
-      }
-
-      if (clearedLines > 0) {
-        fitScore += clearedLines * 24 + (clearedLines >= 2 ? clearedLines * 14 : 0);
-      }
-
-      if (remainingFilled === 0) {
-        fitScore += 90;
-      }
-
-      if (holeDelta > 0) {
-        fitScore += holeDelta * 22;
-      } else if (holeDelta < 0) {
-        fitScore += holeDelta * 16;
-      }
-
-      if (nearDelta > 0) {
-        fitScore += nearDelta * 6;
-      }
-
-      if (coords.length === 1 && holeDelta <= 0 && clearedLines === 0) {
-        fitScore -= 14;
-      }
-
-      if (coords.length === 9 && remainingFilled > 34) {
-        fitScore -= 18;
-      }
-
-      fitScore += Math.random() * 4;
-
-      if (fitScore > bestScore) {
-        bestScore = fitScore;
-        bestSnug = snugRatio;
-        bestLines = clearedLines;
-        bestMove = { r, c, nextGrid, clearedLines, snugRatio };
+  let validPositions = [];
+  for (let r = 0; r <= gridSize - meta.rows; r++) {
+    for (let c = 0; c <= gridSize - meta.cols; c++) {
+      if (canPlaceOnGrid(targetGrid, coords, r, c)) {
+        validPositions.push([r, c]);
       }
     }
   }
 
-  if (!bestMove) return null;
+  if (validPositions.length === 0) return null;
+
+  if (bigGrid && validPositions.length > 56) {
+    validPositions = shuffleArray(validPositions).slice(0, 56);
+  }
+
+  for (const [r, c] of validPositions) {
+    const { nextGrid, clearedLines, clearedCells } = simulateMove(targetGrid, coords, r, c);
+    const { snugRatio, blockRatio } = computeSnugness(targetGrid, meta, r, c);
+    const holesAfter = countIsolatedHoles(nextGrid);
+    const holeDelta = holesBefore - holesAfter;
+    const nearAfter = countNearFullLines(nextGrid);
+    const nearDelta = nearAfter - nearBefore;
+    const remainingFilled = Math.max(0, filledBefore + coords.length - clearedCells);
+
+    let fitScore = 0;
+
+    if (snugRatio >= 0.99 && blockRatio >= 0.5) {
+      fitScore += 62 + coords.length * 6;
+    } else if (snugRatio >= 0.85 && blockRatio >= 0.45) {
+      fitScore += 42 + coords.length * 4;
+    } else if (snugRatio >= 0.72 && blockRatio >= 0.35) {
+      fitScore += 24 + coords.length * 2.5;
+    } else if (snugRatio >= 0.58) {
+      fitScore += 10 + snugRatio * 12;
+    } else {
+      fitScore += snugRatio * 8;
+    }
+
+    if (clearedLines > 0) {
+      fitScore += clearedLines * 24 + (clearedLines >= 2 ? clearedLines * 14 : 0);
+    }
+
+    if (remainingFilled === 0) {
+      fitScore += 90;
+    }
+
+    if (holeDelta > 0) {
+      fitScore += holeDelta * 22;
+    } else if (holeDelta < 0) {
+      fitScore += holeDelta * 16;
+    }
+
+    if (nearDelta > 0) {
+      fitScore += nearDelta * 6;
+    }
+
+    if (coords.length === 1 && holeDelta <= 0 && clearedLines === 0) {
+      fitScore -= 14;
+    }
+
+    if (coords.length === 9 && remainingFilled > totalCells * 0.53) {
+      fitScore -= 18;
+    }
+
+    fitScore += Math.random() * 4;
+
+    if (fitScore > bestScore) {
+      bestScore = fitScore;
+      bestSnug = snugRatio;
+      bestLines = clearedLines;
+      bestMove = { r, c, nextGrid, clearedLines, snugRatio };
+    }
+  }
+
   return { shapeIndex, coords, bestScore, bestSnug, bestLines, bestMove };
+}
+
+function getCandidateShapeIndices() {
+  const all = [];
+  for (let i = 0; i < SHAPES.length; i++) {
+    if (SHAPE_META[i].rows <= gridSize && SHAPE_META[i].cols <= gridSize) {
+      all.push(i);
+    }
+  }
+  if (gridSize >= 12 && all.length > 14) {
+    return shuffleArray(all).slice(0, 14);
+  }
+  return all;
 }
 
 function pickRandom(arr) {
@@ -824,6 +997,8 @@ function weightedChoice(items, weights) {
 
 function generateSmartTray() {
   const isZen = mode === "zen";
+  const totalCells = gridSize * gridSize;
+  const starterThreshold = Math.max(4, Math.round(totalCells * 0.09));
   let simGrid = cloneGrid(grid);
   const pickedIndices = new Set();
   const trayColors = shuffleArray(COLORS);
@@ -833,12 +1008,14 @@ function generateSmartTray() {
     const filled = countFilledCells(simGrid);
     const slotColor = trayColors[slot % trayColors.length];
 
-    if (filled < 6 && slot < 2) {
+    if (filled < starterThreshold && slot < 2) {
       const starterPool = [];
       for (let i = 0; i < SHAPES.length; i++) {
         if (pickedIndices.has(i)) continue;
-        const len = SHAPES[i].length;
-        if (len >= 3 && len <= 5 && canFitAnywhere(simGrid, { coords: SHAPES[i] })) {
+        const meta = SHAPE_META[i];
+        if (meta.rows > gridSize || meta.cols > gridSize) continue;
+        const len = meta.coords.length;
+        if (len >= 3 && len <= 5 && canFitAnywhere(simGrid, { coords: meta.coords })) {
           starterPool.push(i);
         }
       }
@@ -847,7 +1024,7 @@ function generateSmartTray() {
         pickedIndices.add(chosenIdx);
         const coords = SHAPES[chosenIdx];
         result.push(buildPieceData(coords, slotColor));
-        const info = evaluateShape(simGrid, chosenIdx, countIsolatedHoles(simGrid), countNearFullLines(simGrid));
+        const info = evaluateShape(simGrid, chosenIdx, filled, countIsolatedHoles(simGrid), countNearFullLines(simGrid));
         if (info) simGrid = info.bestMove.nextGrid;
         continue;
       }
@@ -855,11 +1032,22 @@ function generateSmartTray() {
 
     const holesBefore = countIsolatedHoles(simGrid);
     const nearBefore = countNearFullLines(simGrid);
+    const shapeIndices = getCandidateShapeIndices();
     const candidates = [];
 
-    for (let i = 0; i < SHAPES.length; i++) {
-      const info = evaluateShape(simGrid, i, holesBefore, nearBefore);
+    for (const i of shapeIndices) {
+      const info = evaluateShape(simGrid, i, filled, holesBefore, nearBefore);
       if (info) candidates.push(info);
+    }
+
+    if (candidates.length === 0) {
+      for (let i = 0; i < SHAPES.length; i++) {
+        const info = evaluateShape(simGrid, i, filled, holesBefore, nearBefore);
+        if (info) {
+          candidates.push(info);
+          break;
+        }
+      }
     }
 
     if (candidates.length === 0) {
@@ -872,7 +1060,7 @@ function generateSmartTray() {
     pool.sort((a, b) => b.bestScore - a.bestScore);
 
     let chosen;
-    if (!isZen && slot === 2 && filled < 32 && Math.random() < 0.08) {
+    if (!isZen && slot === 2 && filled < totalCells * 0.5 && Math.random() < 0.08) {
       const wildPool = pool.slice(Math.floor(pool.length / 2));
       chosen = wildPool.length > 0 ? pickRandom(wildPool) : pool[0];
     } else {
@@ -909,12 +1097,14 @@ function rescueStuckTray() {
     if (!piece) continue;
     if (canFitAnywhere(grid, piece)) continue;
 
+    const filled = countFilledCells(simGrid);
     const holesBefore = countIsolatedHoles(simGrid);
     const nearBefore = countNearFullLines(simGrid);
+    const shapeIndices = getCandidateShapeIndices();
     const candidates = [];
 
-    for (let s = 0; s < SHAPES.length; s++) {
-      const info = evaluateShape(simGrid, s, holesBefore, nearBefore);
+    for (const s of shapeIndices) {
+      const info = evaluateShape(simGrid, s, filled, holesBefore, nearBefore);
       if (info) candidates.push(info);
     }
 
@@ -938,11 +1128,12 @@ function rescueStuckTray() {
 }
 
 function initBoardDOM() {
+  updateBoardMetricsCSS();
   boardEl.innerHTML = "";
   fxLayerEl.innerHTML = "";
   cellEls = [];
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       const el = document.createElement("div");
       el.className = "cell";
       boardEl.appendChild(el);
@@ -952,12 +1143,12 @@ function initBoardDOM() {
 }
 
 function getCellEl(r, c) {
-  return cellEls[r * GRID_SIZE + c];
+  return cellEls[r * gridSize + c];
 }
 
 function renderBoard() {
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       const el = getCellEl(r, c);
       el.classList.remove("preview", "will-clear");
       const color = grid[r][c];
@@ -1060,6 +1251,17 @@ function pulseElement(el) {
   el.classList.add("record-pulse");
 }
 
+function triggerComboPop() {
+  comboBadgeEl.classList.remove("combo-pop");
+  void comboBadgeEl.offsetWidth;
+  comboBadgeEl.classList.add("combo-pop");
+  if (comboPopTimerId !== null) clearTimeout(comboPopTimerId);
+  comboPopTimerId = setTimeout(() => {
+    comboBadgeEl.classList.remove("combo-pop");
+    comboPopTimerId = null;
+  }, 500);
+}
+
 function triggerBoardShake(isLarge) {
   boardWrapEl.classList.remove("shake-sm", "shake-lg");
   void boardWrapEl.offsetWidth;
@@ -1087,10 +1289,10 @@ function spawnParticlesAt(cx, cy, color, count, minDist, maxDist, minSize, maxSi
     const angle = Math.random() * Math.PI * 2;
     const dist = minDist + Math.random() * (maxDist - minDist);
     const dx = Math.cos(angle) * dist;
-    const dy = Math.sin(angle) * dist + (isConfetti ? 28 + Math.random() * 24 : 10);
+    const dy = Math.sin(angle) * dist + (isConfetti ? 28 + Math.random() * 24 : 12);
     const size = minSize + Math.random() * (maxSize - minSize);
     const rot = (Math.random() * 2 - 1) * 240;
-    const dur = Math.round((isConfetti ? 560 : 380) + Math.random() * 220);
+    const dur = Math.round((isConfetti ? 580 : 400) + Math.random() * 220);
 
     p.style.left = `${cx}px`;
     p.style.top = `${cy}px`;
@@ -1109,7 +1311,7 @@ function spawnParticlesAt(cx, cy, color, count, minDist, maxDist, minSize, maxSi
 
 function spawnLineFlash(isRow, index, wrapRect) {
   const firstRect = getCellEl(isRow ? index : 0, isRow ? 0 : index).getBoundingClientRect();
-  const lastRect = getCellEl(isRow ? index : GRID_SIZE - 1, isRow ? GRID_SIZE - 1 : index).getBoundingClientRect();
+  const lastRect = getCellEl(isRow ? index : gridSize - 1, isRow ? gridSize - 1 : index).getBoundingClientRect();
   const flash = document.createElement("div");
   flash.className = isRow ? "line-flash" : "line-flash vertical";
   flash.style.left = `${firstRect.left - wrapRect.left}px`;
@@ -1125,7 +1327,7 @@ function spawnAllClearConfetti(wrapRect) {
   const cy = wrapRect.height / 2;
   for (let i = 0; i < 26; i++) {
     const color = COLORS[i % COLORS.length];
-    spawnParticlesAt(cx, cy, color, 1, 70, 175, 7, 13, true);
+    spawnParticlesAt(cx, cy, color, 1, 75, 190, 10.5, 19.5, true);
   }
 }
 
@@ -1169,7 +1371,8 @@ function startDrag(e, slotIndex, slotEl) {
   const width = piece.cols * metrics.cellSize + (piece.cols - 1) * metrics.gap;
   const height = piece.rows * metrics.cellSize + (piece.rows - 1) * metrics.gap;
   const isTouch = e.pointerType === "touch";
-  const touchOffset = isTouch ? height / 2 + metrics.cellSize * TOUCH_OFFSET_CELLS : 0;
+  const effectiveOffset = DEFAULT_TOUCH_OFFSET * touchOffsetScale;
+  const touchOffset = isTouch && effectiveOffset > 0 ? height / 2 + metrics.cellSize * effectiveOffset : 0;
 
   slotEl.classList.add("dragging-source");
 
@@ -1209,8 +1412,8 @@ function moveDrag(e) {
 
   const dx = e.clientX - startClientX;
   const dy = e.clientY - startClientY;
-  const multX = isTouch ? TOUCH_DRAG_MULTIPLIER_X : 1;
-  const multY = isTouch ? TOUCH_DRAG_MULTIPLIER_Y : 1;
+  const multX = isTouch ? DEFAULT_TOUCH_MULT_X * touchMultXScale : 1;
+  const multY = isTouch ? DEFAULT_TOUCH_MULT_Y * touchMultYScale : 1;
   const left = startCenterX + dx * multX - width / 2;
   const top = startCenterY + dy * multY - height / 2;
 
@@ -1247,9 +1450,9 @@ function findPotentialClears(piece, startRow, startCol) {
   const rows = [];
   const cols = [];
 
-  for (let r = 0; r < GRID_SIZE; r++) {
+  for (let r = 0; r < gridSize; r++) {
     let full = true;
-    for (let c = 0; c < GRID_SIZE; c++) {
+    for (let c = 0; c < gridSize; c++) {
       if (grid[r][c] === null && !placed.has(`${r},${c}`)) {
         full = false;
         break;
@@ -1258,9 +1461,9 @@ function findPotentialClears(piece, startRow, startCol) {
     if (full) rows.push(r);
   }
 
-  for (let c = 0; c < GRID_SIZE; c++) {
+  for (let c = 0; c < gridSize; c++) {
     let full = true;
-    for (let r = 0; r < GRID_SIZE; r++) {
+    for (let r = 0; r < gridSize; r++) {
       if (grid[r][c] === null && !placed.has(`${r},${c}`)) {
         full = false;
         break;
@@ -1281,12 +1484,12 @@ function highlightPreview(piece, startRow, startCol) {
 
   const { rows, cols } = findPotentialClears(piece, startRow, startCol);
   for (const r of rows) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+    for (let c = 0; c < gridSize; c++) {
       getCellEl(r, c).classList.add("will-clear");
     }
   }
   for (const c of cols) {
-    for (let r = 0; r < GRID_SIZE; r++) {
+    for (let r = 0; r < gridSize; r++) {
       getCellEl(r, c).classList.add("will-clear");
     }
   }
@@ -1298,8 +1501,8 @@ function calculateLineBonus(lineCount, currentCombo) {
 }
 
 function isBoardEmpty() {
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       if (grid[r][c] !== null) return false;
     }
   }
@@ -1308,7 +1511,7 @@ function isBoardEmpty() {
 
 function triggerPlacePop(piece, startRow, startCol, skipSet) {
   for (const [dr, dc] of piece.coords) {
-    const idx = (startRow + dr) * GRID_SIZE + (startCol + dc);
+    const idx = (startRow + dr) * gridSize + (startCol + dc);
     if (skipSet.has(idx)) continue;
     const el = cellEls[idx];
     el.classList.remove("just-placed");
@@ -1333,12 +1536,12 @@ function placePiece(piece, startRow, startCol, slotIndex) {
   const fullRows = [];
   const fullCols = [];
 
-  for (let r = 0; r < GRID_SIZE; r++) {
+  for (let r = 0; r < gridSize; r++) {
     if (grid[r].every((cell) => cell !== null)) fullRows.push(r);
   }
-  for (let c = 0; c < GRID_SIZE; c++) {
+  for (let c = 0; c < gridSize; c++) {
     let full = true;
-    for (let r = 0; r < GRID_SIZE; r++) {
+    for (let r = 0; r < gridSize; r++) {
       if (grid[r][c] === null) {
         full = false;
         break;
@@ -1349,21 +1552,28 @@ function placePiece(piece, startRow, startCol, slotIndex) {
 
   const toClear = new Set();
   const lineCount = fullRows.length + fullCols.length;
+  let comboIncreased = false;
+
   if (lineCount > 0) {
     combo += 1;
+    comboIncreased = true;
     comboGrace = getComboMaxGrace(combo);
     const bonus = calculateLineBonus(lineCount, combo);
     score += bonus;
 
     for (const r of fullRows) {
-      for (let c = 0; c < GRID_SIZE; c++) toClear.add(r * GRID_SIZE + c);
+      for (let c = 0; c < gridSize; c++) toClear.add(r * gridSize + c);
     }
     for (const c of fullCols) {
-      for (let r = 0; r < GRID_SIZE; r++) toClear.add(r * GRID_SIZE + c);
+      for (let r = 0; r < gridSize; r++) toClear.add(r * gridSize + c);
     }
 
     const wrapRect = boardWrapEl.getBoundingClientRect();
-    const shardsPerCell = lineCount >= 2 ? 3 : 5;
+    const cellWidth = cellEls[0].getBoundingClientRect().width;
+    const sizeScale = Math.max(0.65, Math.min(1.4, cellWidth / 44));
+    const shardsPerCell = gridSize >= 13 ? 2 : lineCount >= 2 ? 3 : 5;
+    const minShard = 7.5 * sizeScale;
+    const maxShard = 16.5 * sizeScale;
 
     for (const r of fullRows) {
       spawnLineFlash(true, r, wrapRect);
@@ -1373,14 +1583,14 @@ function placePiece(piece, startRow, startCol, slotIndex) {
     }
 
     for (const idx of toClear) {
-      const r = Math.floor(idx / GRID_SIZE);
-      const c = idx % GRID_SIZE;
+      const r = Math.floor(idx / gridSize);
+      const c = idx % gridSize;
       const oldColor = grid[r][c];
       const el = cellEls[idx];
       const rect = el.getBoundingClientRect();
       const cx = rect.left - wrapRect.left + rect.width / 2;
       const cy = rect.top - wrapRect.top + rect.height / 2;
-      spawnParticlesAt(cx, cy, oldColor, shardsPerCell, 22, 64, 5, 11);
+      spawnParticlesAt(cx, cy, oldColor, shardsPerCell, 28, 76, minShard, maxShard);
 
       grid[r][c] = null;
       el.style.setProperty("--clear-color", oldColor);
@@ -1480,6 +1690,10 @@ function placePiece(piece, startRow, startCol, slotIndex) {
   renderTray(rescued, refilled);
   updateScoreUI();
 
+  if (comboIncreased && !brokeComboRecord) {
+    triggerComboPop();
+  }
+
   if (brokeScoreRecord && brokeComboRecord) {
     showRecordToast(LANG.toastNewBestBoth);
     pulseElement(bestBoxEl);
@@ -1501,8 +1715,8 @@ function placePiece(piece, startRow, startCol, slotIndex) {
 
 function canFitAnywhere(targetGrid, piece) {
   if (!piece) return false;
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
       if (canPlaceOnGrid(targetGrid, piece.coords, r, c)) return true;
     }
   }
@@ -1526,7 +1740,7 @@ function showGameOver() {
 }
 
 function startGame() {
-  grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+  grid = Array.from({ length: gridSize }, () => Array(gridSize).fill(null));
   score = 0;
   combo = 0;
   comboGrace = 0;
@@ -1604,11 +1818,13 @@ function toggleSound() {
 
 applyTheme(activeTheme);
 applyLanguage();
-updateHapticsUI();
+updateBoardMetricsCSS();
+updateSettingsUI();
 window.addEventListener("pointermove", moveDrag);
 window.addEventListener("pointerup", endDrag);
 window.addEventListener("pointercancel", endDrag);
 window.addEventListener("resize", () => {
+  updateBoardMetricsCSS();
   if (!dragState) renderTray();
 });
 modeBtn.addEventListener("click", toggleMode);
@@ -1629,6 +1845,11 @@ resetModalEl.addEventListener("click", (e) => {
   if (e.target === resetModalEl) closeResetModal();
 });
 hapticsSliderEl.addEventListener("input", handleHapticsInput);
+touchOffsetSliderEl.addEventListener("input", handleTouchOffsetInput);
+dragXSliderEl.addEventListener("input", handleDragXInput);
+dragYSliderEl.addEventListener("input", handleDragYInput);
+gridSizeSliderEl.addEventListener("input", handleGridSizeInput);
+gridSizeApplyBtn.addEventListener("click", applyGridSizeChange);
 soundBtn.addEventListener("click", toggleSound);
 restartBtn.addEventListener("click", startGame);
 playAgainBtn.addEventListener("click", startGame);
