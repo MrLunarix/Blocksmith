@@ -56,8 +56,9 @@
   </div>
 
   <div id="settings-modal" class="overlay hidden">
-    <div class="modal modal-compact">
+    <div class="modal modal-compact modal-scroll">
       <h2 id="settings-modal-title">SETTINGS</h2>
+
       <div class="setting-group">
         <div class="setting-header">
           <span id="haptics-label" class="label">HAPTICS</span>
@@ -66,23 +67,91 @@
         <div class="slider-wrap">
           <input id="haptics-slider" class="range-slider" type="range" min="0" max="2" step="0.25" value="1">
           <div class="slider-ticks">
-            <span></span>
-            <span></span>
-            <span></span>
-            <span></span>
-            <span class="tick-center"></span>
-            <span></span>
-            <span></span>
-            <span></span>
-            <span></span>
+            <span></span><span></span><span></span><span></span><span class="tick-center"></span><span></span><span></span><span></span><span></span>
           </div>
           <div class="slider-labels">
-            <span id="haptics-off-label">OFF</span>
-            <span id="haptics-default-label">DEFAULT</span>
-            <span id="haptics-max-label">2X</span>
+            <span class="lbl-off">OFF</span>
+            <span class="lbl-default">DEFAULT</span>
+            <span class="lbl-max">2X</span>
           </div>
         </div>
       </div>
+
+      <div class="setting-group">
+        <div class="setting-header">
+          <span id="touch-offset-label" class="label">TOUCH OFFSET</span>
+          <span id="touch-offset-value" class="setting-value">2.15</span>
+        </div>
+        <div class="slider-wrap">
+          <input id="touch-offset-slider" class="range-slider" type="range" min="0" max="2" step="0.25" value="1">
+          <div class="slider-ticks">
+            <span></span><span></span><span></span><span></span><span class="tick-center"></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="slider-labels">
+            <span class="lbl-off">OFF</span>
+            <span class="lbl-default">DEFAULT</span>
+            <span class="lbl-max">2X</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-header">
+          <span id="drag-x-label" class="label">DRAG SPEED X</span>
+          <span id="drag-x-value" class="setting-value">1.25x</span>
+        </div>
+        <div class="slider-wrap">
+          <input id="drag-x-slider" class="range-slider" type="range" min="0" max="2" step="0.25" value="1">
+          <div class="slider-ticks">
+            <span></span><span></span><span></span><span></span><span class="tick-center"></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="slider-labels">
+            <span class="lbl-off">OFF</span>
+            <span class="lbl-default">DEFAULT</span>
+            <span class="lbl-max">2X</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-header">
+          <span id="drag-y-label" class="label">DRAG SPEED Y</span>
+          <span id="drag-y-value" class="setting-value">1.75x</span>
+        </div>
+        <div class="slider-wrap">
+          <input id="drag-y-slider" class="range-slider" type="range" min="0" max="2" step="0.25" value="1">
+          <div class="slider-ticks">
+            <span></span><span></span><span></span><span></span><span class="tick-center"></span><span></span><span></span><span></span><span></span>
+          </div>
+          <div class="slider-labels">
+            <span class="lbl-off">OFF</span>
+            <span class="lbl-default">DEFAULT</span>
+            <span class="lbl-max">2X</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <div class="setting-group">
+        <div class="setting-header">
+          <span id="grid-size-label" class="label">GRID SIZE</span>
+          <span id="grid-size-value" class="setting-value">8×8</span>
+        </div>
+        <div class="slider-wrap">
+          <input id="grid-size-slider" class="range-slider" type="range" min="4" max="16" step="1" value="8">
+          <div class="slider-labels">
+            <span>4×4</span>
+            <span>8×8</span>
+            <span>16×16</span>
+          </div>
+        </div>
+        <div id="grid-size-warning-wrap" class="grid-warning hidden">
+          <span id="grid-size-warning" class="warning-text">Changing grid size will reset your current session.</span>
+          <button id="grid-size-apply-btn" class="apply-btn">APPLY</button>
+        </div>
+      </div>
+
       <div class="modal-divider"></div>
       <button id="reset-progress-btn" class="danger-outline-btn">RESET PROGRESS</button>
       <button id="settings-ok-btn" class="primary-btn">DONE</button>
