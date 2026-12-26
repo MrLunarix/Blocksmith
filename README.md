@@ -1,6 +1,6 @@
 # Blocksmith
 
-An open-source, ad-free, lightweight alternative to [Block Blast!](https://play.google.com/store/apps/details?id=com.block.juggle&pcampaignid=web_share) built with plain HTML, CSS, and JavaScript, packaged for Android with Capacitor.
+A free, source-available, ad-free, lightweight alternative to [Block Blast!](https://play.google.com/store/apps/details?id=com.block.juggle&pcampaignid=web_share) built with plain HTML, CSS, and JavaScript, packaged for Android with Capacitor.
 
 Made for anyone who just wants a cleaner look, smoother performance, and a tiny ~5 MB app instead of a bloated game full of ads.
 
@@ -23,6 +23,10 @@ Play directly on [GitHub Pages](https://mrlunarix.github.io/Blocksmith/) — no 
 ## Playing locally
 
 Open `www/index.html` in any modern browser.
+
+## License
+
+Licensed under [CC BY-NC-SA 4.0](LICENSE.md) — you may share and adapt this project for non-commercial purposes as long as you credit **MrLunarix** and keep the same license on your changes. The copyright holder retains full commercial rights.
 
 ## Credits
 
