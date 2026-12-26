@@ -1,10 +1,10 @@
 const GRID_SIZE = 8;
-const COMBO_GRACE_MOVES = 3;
 const TOUCH_OFFSET_CELLS = 2.15;
 const TOUCH_DRAG_MULTIPLIER_X = 1.25;
 const TOUCH_DRAG_MULTIPLIER_Y = 1.75;
 const SNAP_RADIUS = 1.5;
 const BOARD_EDGE_MARGIN = 0.5;
+const RESET_CONFIRM_SECONDS = 5;
 const DEFAULT_HAPTICS = 1;
 const HAPTICS_MIN = 0;
 const HAPTICS_MAX = 2;
@@ -15,6 +15,7 @@ const LANG = window.BLOCKSMITH_LANG;
 
 const STORAGE_KEYS = {
   best: "blocksmith_best",
+  bestCombo: "blocksmith_best_combo",
   sound: "blocksmith_sound",
   haptics: "blocksmith_haptics",
   mode: "blocksmith_mode",
@@ -107,23 +108,32 @@ const SHAPE_META = SHAPES.map((coords) => {
 
 const themeLinkEl = document.getElementById("theme-link");
 const brandEl = document.getElementById("brand");
+const boardWrapEl = document.getElementById("board-wrap");
 const boardEl = document.getElementById("board");
+const fxLayerEl = document.getElementById("fx-layer");
 const trayEl = document.getElementById("tray");
 const scoreLabelEl = document.getElementById("score-label");
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
 const bestBoxEl = document.getElementById("best-box");
 const bestLabelEl = document.getElementById("best-label");
+const bestComboMiniEl = document.getElementById("best-combo-mini");
 const comboBadgeEl = document.getElementById("combo-badge");
 const comboTextEl = document.getElementById("combo-text");
-const comboDotsEl = document.getElementById("combo-dots");
+const comboGraceTextEl = document.getElementById("combo-grace-text");
+const comboBarFillEl = document.getElementById("combo-bar-fill");
 const comboToastEl = document.getElementById("combo-toast");
+const recordToastEl = document.getElementById("record-toast");
 const gameOverEl = document.getElementById("game-over");
 const gameOverTitleEl = document.getElementById("game-over-title");
 const finalScoreLabelEl = document.getElementById("final-score-label");
+const finalBestBoxEl = document.getElementById("final-best-box");
 const finalBestLabelEl = document.getElementById("final-best-label");
+const finalBestComboBoxEl = document.getElementById("final-best-combo-box");
+const finalBestComboLabelEl = document.getElementById("final-best-combo-label");
 const finalScoreEl = document.getElementById("final-score");
 const finalBestEl = document.getElementById("final-best");
+const finalBestComboEl = document.getElementById("final-best-combo");
 const zenModalEl = document.getElementById("zen-modal");
 const zenModalTitleEl = document.getElementById("zen-modal-title");
 const zenInfoListEl = document.getElementById("zen-info-list");
@@ -133,6 +143,12 @@ const settingsModalEl = document.getElementById("settings-modal");
 const settingsModalTitleEl = document.getElementById("settings-modal-title");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsOkBtn = document.getElementById("settings-ok-btn");
+const resetProgressBtn = document.getElementById("reset-progress-btn");
+const resetModalEl = document.getElementById("reset-modal");
+const resetModalTitleEl = document.getElementById("reset-modal-title");
+const resetModalDescEl = document.getElementById("reset-modal-desc");
+const resetCancelBtn = document.getElementById("reset-cancel-btn");
+const resetConfirmBtn = document.getElementById("reset-confirm-btn");
 const hapticsLabelEl = document.getElementById("haptics-label");
 const hapticsValueEl = document.getElementById("haptics-value");
 const hapticsSliderEl = document.getElementById("haptics-slider");
@@ -156,10 +172,21 @@ let cellEls = [];
 let slots = [null, null, null];
 let score = 0;
 let best = loadBest();
+let bestCombo = loadBestCombo();
 let combo = 0;
 let comboGrace = 0;
+let beatBestScoreThisRun = false;
+let beatBestComboThisRun = false;
 let isGameOver = false;
 let dragState = null;
+let resetCountdown = 0;
+let resetTimerId = null;
+let shakeTimerId = null;
+
+function getComboMaxGrace(currentCombo) {
+  if (currentCombo <= 0) return 0;
+  return 1 + Math.floor(Math.log2(currentCombo));
+}
 
 function formatText(template, vars = {}) {
   let text = template;
@@ -196,12 +223,17 @@ function applyLanguage() {
   hapticsOffLabelEl.textContent = LANG.hapticsOff;
   hapticsDefaultLabelEl.textContent = LANG.hapticsDefaultLabel;
   hapticsMaxLabelEl.textContent = LANG.hapticsMaxLabel;
+  resetProgressBtn.textContent = LANG.resetProgressButton;
+  resetModalTitleEl.textContent = LANG.resetModalTitle;
+  resetModalDescEl.textContent = LANG.resetModalDesc;
+  resetCancelBtn.textContent = LANG.resetCancelButton;
   scoreLabelEl.textContent = LANG.scoreLabel;
   zenModalTitleEl.textContent = LANG.zenModalTitle;
   zenOkBtn.textContent = LANG.zenModalButton;
   gameOverTitleEl.textContent = LANG.gameOverTitle;
   finalScoreLabelEl.textContent = LANG.scoreLabel;
   finalBestLabelEl.textContent = LANG.bestLabel;
+  finalBestComboLabelEl.textContent = LANG.bestComboLabel;
   playAgainBtn.textContent = LANG.playAgainButton;
 
   zenInfoListEl.innerHTML = "";
@@ -226,12 +258,26 @@ function writeStorage(key, value) {
   } catch {}
 }
 
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+}
+
 function loadBest() {
   return parseInt(readStorage(STORAGE_KEYS.best) || "0", 10) || 0;
 }
 
 function saveBest(val) {
   writeStorage(STORAGE_KEYS.best, String(val));
+}
+
+function loadBestCombo() {
+  return parseInt(readStorage(STORAGE_KEYS.bestCombo) || "0", 10) || 0;
+}
+
+function saveBestCombo(val) {
+  writeStorage(STORAGE_KEYS.bestCombo, String(val));
 }
 
 function loadSoundEnabled() {
@@ -284,6 +330,58 @@ function closeSettingsModal() {
   settingsModalEl.classList.add("hidden");
 }
 
+function stopResetTimer() {
+  if (resetTimerId !== null) {
+    clearInterval(resetTimerId);
+    resetTimerId = null;
+  }
+}
+
+function updateResetConfirmBtn() {
+  if (resetCountdown > 0) {
+    resetConfirmBtn.disabled = true;
+    resetConfirmBtn.textContent = formatText(LANG.resetConfirmWait, { seconds: resetCountdown });
+  } else {
+    resetConfirmBtn.disabled = false;
+    resetConfirmBtn.textContent = LANG.resetConfirmButton;
+  }
+}
+
+function openResetModal() {
+  closeSettingsModal();
+  stopResetTimer();
+  resetCountdown = RESET_CONFIRM_SECONDS;
+  updateResetConfirmBtn();
+  resetModalEl.classList.remove("hidden");
+  resetTimerId = setInterval(() => {
+    resetCountdown -= 1;
+    if (resetCountdown <= 0) {
+      resetCountdown = 0;
+      stopResetTimer();
+    }
+    updateResetConfirmBtn();
+  }, 1000);
+}
+
+function closeResetModal() {
+  stopResetTimer();
+  resetModalEl.classList.add("hidden");
+}
+
+function confirmResetProgress() {
+  if (resetCountdown > 0) return;
+  closeResetModal();
+  removeStorage(STORAGE_KEYS.best);
+  removeStorage(STORAGE_KEYS.bestCombo);
+  removeStorage(STORAGE_KEYS.stateClassic);
+  removeStorage(STORAGE_KEYS.stateZen);
+  removeStorage(STORAGE_KEYS.zenSeen);
+  best = 0;
+  bestCombo = 0;
+  startGame();
+  showToast(LANG.toastProgressReset, false);
+}
+
 function loadMode() {
   return readStorage(STORAGE_KEYS.mode) === "zen" ? "zen" : "classic";
 }
@@ -325,6 +423,8 @@ function saveGameState() {
     score,
     combo,
     comboGrace,
+    beatBestScoreThisRun,
+    beatBestComboThisRun,
     isGameOver
   };
   writeStorage(getStateKey(mode), JSON.stringify(payload));
@@ -414,6 +514,15 @@ function cloneGrid(targetGrid) {
   return targetGrid.map((row) => row.slice());
 }
 
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function getShapeDimensions(coords) {
   let maxR = 0;
   let maxC = 0;
@@ -424,10 +533,16 @@ function getShapeDimensions(coords) {
   return { rows: maxR + 1, cols: maxC + 1 };
 }
 
-function buildPieceData(coords) {
-  const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+function buildPieceData(coords, forcedColor = null) {
+  const color = forcedColor || COLORS[Math.floor(Math.random() * COLORS.length)];
   const { rows, cols } = getShapeDimensions(coords);
   return { coords, color, rows, cols };
+}
+
+function pickDistinctColor(excludeSet) {
+  const available = COLORS.filter((c) => !excludeSet.has(c));
+  const pool = available.length > 0 ? available : COLORS;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function canPlaceOnGrid(targetGrid, coords, startRow, startCol) {
@@ -711,10 +826,12 @@ function generateSmartTray() {
   const isZen = mode === "zen";
   let simGrid = cloneGrid(grid);
   const pickedIndices = new Set();
+  const trayColors = shuffleArray(COLORS);
   const result = [];
 
   for (let slot = 0; slot < 3; slot++) {
     const filled = countFilledCells(simGrid);
+    const slotColor = trayColors[slot % trayColors.length];
 
     if (filled < 6 && slot < 2) {
       const starterPool = [];
@@ -729,7 +846,7 @@ function generateSmartTray() {
         const chosenIdx = pickRandom(starterPool);
         pickedIndices.add(chosenIdx);
         const coords = SHAPES[chosenIdx];
-        result.push(buildPieceData(coords));
+        result.push(buildPieceData(coords, slotColor));
         const info = evaluateShape(simGrid, chosenIdx, countIsolatedHoles(simGrid), countNearFullLines(simGrid));
         if (info) simGrid = info.bestMove.nextGrid;
         continue;
@@ -746,7 +863,7 @@ function generateSmartTray() {
     }
 
     if (candidates.length === 0) {
-      result.push(buildPieceData(SHAPES[0]));
+      result.push(buildPieceData(SHAPES[0], slotColor));
       continue;
     }
 
@@ -763,7 +880,7 @@ function generateSmartTray() {
     }
 
     pickedIndices.add(chosen.shapeIndex);
-    result.push(buildPieceData(chosen.coords));
+    result.push(buildPieceData(chosen.coords, slotColor));
     simGrid = chosen.bestMove.nextGrid;
   }
 
@@ -778,6 +895,14 @@ function generateSmartTray() {
 function rescueStuckTray() {
   const rescuedIndices = [];
   let simGrid = cloneGrid(grid);
+  const usedColors = new Set();
+
+  for (let i = 0; i < 3; i++) {
+    const piece = slots[i];
+    if (piece && canFitAnywhere(grid, piece)) {
+      usedColors.add(piece.color);
+    }
+  }
 
   for (let i = 0; i < 3; i++) {
     const piece = slots[i];
@@ -793,15 +918,18 @@ function rescueStuckTray() {
       if (info) candidates.push(info);
     }
 
+    const nextColor = pickDistinctColor(usedColors);
+    usedColors.add(nextColor);
+
     if (candidates.length === 0) {
-      slots[i] = buildPieceData(SHAPES[0]);
+      slots[i] = buildPieceData(SHAPES[0], nextColor);
       rescuedIndices.push(i);
       continue;
     }
 
     candidates.sort((a, b) => b.bestScore - a.bestScore);
     const chosen = candidates[0];
-    slots[i] = buildPieceData(chosen.coords);
+    slots[i] = buildPieceData(chosen.coords, nextColor);
     simGrid = chosen.bestMove.nextGrid;
     rescuedIndices.push(i);
   }
@@ -811,6 +939,7 @@ function rescueStuckTray() {
 
 function initBoardDOM() {
   boardEl.innerHTML = "";
+  fxLayerEl.innerHTML = "";
   cellEls = [];
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
@@ -900,17 +1029,103 @@ function renderTray(rescuedIndices = [], animateSpawn = false) {
 
 function updateScoreUI() {
   scoreEl.textContent = score;
-  bestEl.textContent = mode === "zen" ? "∞" : best;
+  const isZen = mode === "zen";
+  bestEl.textContent = isZen ? "∞" : best;
+
+  if (!isZen && bestCombo > 0) {
+    bestComboMiniEl.textContent = formatText(LANG.maxComboMini, { combo: bestCombo });
+    bestComboMiniEl.classList.remove("hidden");
+  } else {
+    bestComboMiniEl.classList.add("hidden");
+  }
 
   if (combo > 0) {
+    const maxGrace = Math.max(1, getComboMaxGrace(combo));
+    const clampedGrace = Math.max(0, Math.min(maxGrace, comboGrace));
+    const pct = (clampedGrace / maxGrace) * 100;
     comboBadgeEl.classList.remove("hidden");
+    comboBadgeEl.classList.toggle("urgent", clampedGrace <= 1);
     comboTextEl.textContent = `x${combo}`;
-    const dots = comboDotsEl.children;
-    for (let i = 0; i < dots.length; i++) {
-      dots[i].classList.toggle("active", i < comboGrace);
-    }
+    comboGraceTextEl.textContent = `${clampedGrace}/${maxGrace}`;
+    comboBarFillEl.style.width = `${pct}%`;
   } else {
     comboBadgeEl.classList.add("hidden");
+    comboBadgeEl.classList.remove("urgent");
+  }
+}
+
+function pulseElement(el) {
+  el.classList.remove("record-pulse");
+  void el.offsetWidth;
+  el.classList.add("record-pulse");
+}
+
+function triggerBoardShake(isLarge) {
+  boardWrapEl.classList.remove("shake-sm", "shake-lg");
+  void boardWrapEl.offsetWidth;
+  boardWrapEl.classList.add(isLarge ? "shake-lg" : "shake-sm");
+  if (shakeTimerId !== null) clearTimeout(shakeTimerId);
+  shakeTimerId = setTimeout(() => {
+    boardWrapEl.classList.remove("shake-sm", "shake-lg");
+    shakeTimerId = null;
+  }, isLarge ? 380 : 260);
+}
+
+function triggerAllClearFlash() {
+  boardWrapEl.classList.remove("all-clear-flash");
+  void boardWrapEl.offsetWidth;
+  boardWrapEl.classList.add("all-clear-flash");
+  setTimeout(() => {
+    boardWrapEl.classList.remove("all-clear-flash");
+  }, 580);
+}
+
+function spawnParticlesAt(cx, cy, color, count, minDist, maxDist, minSize, maxSize, isConfetti = false) {
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("div");
+    p.className = isConfetti ? "particle confetti" : "particle";
+    const angle = Math.random() * Math.PI * 2;
+    const dist = minDist + Math.random() * (maxDist - minDist);
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist + (isConfetti ? 28 + Math.random() * 24 : 10);
+    const size = minSize + Math.random() * (maxSize - minSize);
+    const rot = (Math.random() * 2 - 1) * 240;
+    const dur = Math.round((isConfetti ? 560 : 380) + Math.random() * 220);
+
+    p.style.left = `${cx}px`;
+    p.style.top = `${cy}px`;
+    p.style.width = `${size}px`;
+    p.style.height = `${isConfetti ? size * 0.65 : size}px`;
+    p.style.setProperty("--p-color", color);
+    p.style.setProperty("--dx", `${dx.toFixed(1)}px`);
+    p.style.setProperty("--dy", `${dy.toFixed(1)}px`);
+    p.style.setProperty("--rot", `${rot.toFixed(0)}deg`);
+    p.style.setProperty("--p-dur", `${dur}ms`);
+
+    fxLayerEl.appendChild(p);
+    setTimeout(() => p.remove(), dur + 40);
+  }
+}
+
+function spawnLineFlash(isRow, index, wrapRect) {
+  const firstRect = getCellEl(isRow ? index : 0, isRow ? 0 : index).getBoundingClientRect();
+  const lastRect = getCellEl(isRow ? index : GRID_SIZE - 1, isRow ? GRID_SIZE - 1 : index).getBoundingClientRect();
+  const flash = document.createElement("div");
+  flash.className = isRow ? "line-flash" : "line-flash vertical";
+  flash.style.left = `${firstRect.left - wrapRect.left}px`;
+  flash.style.top = `${firstRect.top - wrapRect.top}px`;
+  flash.style.width = `${lastRect.right - firstRect.left}px`;
+  flash.style.height = `${lastRect.bottom - firstRect.top}px`;
+  fxLayerEl.appendChild(flash);
+  setTimeout(() => flash.remove(), 340);
+}
+
+function spawnAllClearConfetti(wrapRect) {
+  const cx = wrapRect.width / 2;
+  const cy = wrapRect.height / 2;
+  for (let i = 0; i < 26; i++) {
+    const color = COLORS[i % COLORS.length];
+    spawnParticlesAt(cx, cy, color, 1, 70, 175, 7, 13, true);
   }
 }
 
@@ -920,6 +1135,13 @@ function showToast(text, isZen = false) {
   comboToastEl.classList.remove("show");
   void comboToastEl.offsetWidth;
   comboToastEl.classList.add("show");
+}
+
+function showRecordToast(text) {
+  recordToastEl.textContent = text;
+  recordToastEl.classList.remove("show");
+  void recordToastEl.offsetWidth;
+  recordToastEl.classList.add("show");
 }
 
 function measureBoard() {
@@ -1129,7 +1351,7 @@ function placePiece(piece, startRow, startCol, slotIndex) {
   const lineCount = fullRows.length + fullCols.length;
   if (lineCount > 0) {
     combo += 1;
-    comboGrace = COMBO_GRACE_MOVES;
+    comboGrace = getComboMaxGrace(combo);
     const bonus = calculateLineBonus(lineCount, combo);
     score += bonus;
 
@@ -1140,12 +1362,27 @@ function placePiece(piece, startRow, startCol, slotIndex) {
       for (let r = 0; r < GRID_SIZE; r++) toClear.add(r * GRID_SIZE + c);
     }
 
+    const wrapRect = boardWrapEl.getBoundingClientRect();
+    const shardsPerCell = lineCount >= 2 ? 3 : 5;
+
+    for (const r of fullRows) {
+      spawnLineFlash(true, r, wrapRect);
+    }
+    for (const c of fullCols) {
+      spawnLineFlash(false, c, wrapRect);
+    }
+
     for (const idx of toClear) {
       const r = Math.floor(idx / GRID_SIZE);
       const c = idx % GRID_SIZE;
       const oldColor = grid[r][c];
-      grid[r][c] = null;
       const el = cellEls[idx];
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left - wrapRect.left + rect.width / 2;
+      const cy = rect.top - wrapRect.top + rect.height / 2;
+      spawnParticlesAt(cx, cy, oldColor, shardsPerCell, 22, 64, 5, 11);
+
+      grid[r][c] = null;
       el.style.setProperty("--clear-color", oldColor);
       el.style.background = "";
       el.classList.remove("filled", "clearing", "just-placed");
@@ -1164,14 +1401,19 @@ function placePiece(piece, startRow, startCol, slotIndex) {
       score += 300;
       playSound("allClear");
       haptic([24, 30, 32, 30, 48]);
+      triggerBoardShake(true);
+      triggerAllClearFlash();
+      spawnAllClearConfetti(wrapRect);
       showToast(formatText(LANG.toastAllClear, { points: bonus + 300 }));
     } else if (combo > 1) {
       playSound("combo");
       haptic([20, 28, 30]);
+      triggerBoardShake(combo >= 5 || lineCount >= 3);
       showToast(formatText(LANG.toastCombo, { combo, points: bonus }));
     } else if (lineCount > 1) {
       playSound("combo");
       haptic([20, 28, 30]);
+      triggerBoardShake(lineCount >= 3);
       showToast(formatText(LANG.toastLines, { lines: lineCount, points: bonus }));
     } else {
       playSound("clear");
@@ -1187,9 +1429,26 @@ function placePiece(piece, startRow, startCol, slotIndex) {
     }
   }
 
-  if (mode === "classic" && score > best) {
-    best = score;
-    saveBest(best);
+  let brokeScoreRecord = false;
+  let brokeComboRecord = false;
+
+  if (mode === "classic") {
+    if (score > best) {
+      if (best > 0 && !beatBestScoreThisRun) {
+        brokeScoreRecord = true;
+        beatBestScoreThisRun = true;
+      }
+      best = score;
+      saveBest(best);
+    }
+    if (combo > bestCombo) {
+      if (bestCombo > 0 && !beatBestComboThisRun) {
+        brokeComboRecord = true;
+        beatBestComboThisRun = true;
+      }
+      bestCombo = combo;
+      saveBestCombo(bestCombo);
+    }
   }
 
   let refilled = false;
@@ -1220,6 +1479,23 @@ function placePiece(piece, startRow, startCol, slotIndex) {
   triggerPlacePop(piece, startRow, startCol, toClear);
   renderTray(rescued, refilled);
   updateScoreUI();
+
+  if (brokeScoreRecord && brokeComboRecord) {
+    showRecordToast(LANG.toastNewBestBoth);
+    pulseElement(bestBoxEl);
+    pulseElement(comboBadgeEl);
+    haptic([18, 22, 24, 22, 34]);
+  } else if (brokeScoreRecord) {
+    showRecordToast(LANG.toastNewBestScore);
+    pulseElement(bestBoxEl);
+    haptic([18, 22, 30]);
+  } else if (brokeComboRecord) {
+    showRecordToast(formatText(LANG.toastNewBestCombo, { combo }));
+    pulseElement(bestBoxEl);
+    pulseElement(comboBadgeEl);
+    haptic([18, 22, 30]);
+  }
+
   saveGameState();
 }
 
@@ -1243,6 +1519,9 @@ function hasAnyValidMove() {
 function showGameOver() {
   finalScoreEl.textContent = score;
   finalBestEl.textContent = best;
+  finalBestComboEl.textContent = `x${bestCombo}`;
+  finalBestBoxEl.classList.toggle("new-record", beatBestScoreThisRun);
+  finalBestComboBoxEl.classList.toggle("new-record", beatBestComboThisRun);
   gameOverEl.classList.remove("hidden");
 }
 
@@ -1251,6 +1530,8 @@ function startGame() {
   score = 0;
   combo = 0;
   comboGrace = 0;
+  beatBestScoreThisRun = false;
+  beatBestComboThisRun = false;
   isGameOver = false;
   dragState = null;
   gameOverEl.classList.add("hidden");
@@ -1275,6 +1556,8 @@ function loadOrStartMode() {
   score = saved.score;
   combo = saved.combo;
   comboGrace = saved.comboGrace;
+  beatBestScoreThisRun = Boolean(saved.beatBestScoreThisRun);
+  beatBestComboThisRun = Boolean(saved.beatBestComboThisRun);
   isGameOver = false;
   dragState = null;
   gameOverEl.classList.add("hidden");
@@ -1338,6 +1621,12 @@ settingsBtn.addEventListener("click", openSettingsModal);
 settingsOkBtn.addEventListener("click", closeSettingsModal);
 settingsModalEl.addEventListener("click", (e) => {
   if (e.target === settingsModalEl) closeSettingsModal();
+});
+resetProgressBtn.addEventListener("click", openResetModal);
+resetCancelBtn.addEventListener("click", closeResetModal);
+resetConfirmBtn.addEventListener("click", confirmResetProgress);
+resetModalEl.addEventListener("click", (e) => {
+  if (e.target === resetModalEl) closeResetModal();
 });
 hapticsSliderEl.addEventListener("input", handleHapticsInput);
 soundBtn.addEventListener("click", toggleSound);
