@@ -17,7 +17,7 @@ Made for anyone who just wants a cleaner look, smoother performance, resizable b
 
 ## Download for Android
 
-Grab the latest `Blocksmith.apk` from the [Releases](https://github.com/MrLunarix/Blocksmith/releases/latest) page.
+Grab the latest `.apk` from the [Releases](https://github.com/MrLunarix/Blocksmith/releases/latest) page.
 
 ## Playing in the browser
 
