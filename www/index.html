@@ -61,6 +61,18 @@
 
       <div class="setting-group">
         <div class="setting-header">
+          <span id="language-label" class="label">LANGUAGE</span>
+        </div>
+        <div class="lang-switch">
+          <button id="lang-en-btn" class="lang-btn" type="button">ENGLISH</button>
+          <button id="lang-tr-btn" class="lang-btn" type="button">TÜRKÇE</button>
+        </div>
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <div class="setting-group">
+        <div class="setting-header">
           <span id="haptics-label" class="label">HAPTICS</span>
           <span id="haptics-value" class="setting-value">100%</span>
         </div>
@@ -164,7 +176,7 @@
   <div id="reset-modal" class="overlay hidden">
     <div class="modal modal-compact">
       <h2 id="reset-modal-title" class="danger-title">RESET PROGRESS?</h2>
-      <p id="reset-modal-desc" class="modal-desc">This will permanently delete your best score, best combo, and saved games for both Classic and Zen modes.</p>
+      <p id="reset-modal-desc" class="modal-desc">This will permanently delete your best scores, best combos, and saved games across all grid sizes for both Classic and Zen modes.</p>
       <div class="modal-actions">
         <button id="reset-cancel-btn" class="secondary-btn">CANCEL</button>
         <button id="reset-confirm-btn" class="danger-btn" disabled>RESET (5s)</button>
