@@ -29,20 +29,26 @@
           <span id="score" class="value">0</span>
         </div>
         <div id="combo-badge" class="combo-badge hidden">
-          <span id="combo-text" class="combo-text">x1</span>
-          <div id="combo-dots" class="combo-dots">
-            <span></span><span></span><span></span>
+          <div class="combo-top">
+            <span id="combo-text" class="combo-text">x1</span>
+            <span id="combo-grace-text" class="combo-grace-text">1/1</span>
+          </div>
+          <div class="combo-bar">
+            <div id="combo-bar-fill" class="combo-bar-fill"></div>
           </div>
         </div>
         <div id="best-box" class="stat">
           <span id="best-label" class="label">BEST</span>
           <span id="best" class="value">0</span>
+          <span id="best-combo-mini" class="sub-stat hidden">MAX x0</span>
         </div>
       </div>
     </header>
 
-    <div class="board-wrap">
+    <div id="board-wrap" class="board-wrap">
       <div id="board" class="board"></div>
+      <div id="fx-layer" class="fx-layer"></div>
+      <div id="record-toast" class="record-toast"></div>
       <div id="combo-toast" class="combo-toast"></div>
     </div>
 
@@ -77,7 +83,20 @@
           </div>
         </div>
       </div>
+      <div class="modal-divider"></div>
+      <button id="reset-progress-btn" class="danger-outline-btn">RESET PROGRESS</button>
       <button id="settings-ok-btn" class="primary-btn">DONE</button>
+    </div>
+  </div>
+
+  <div id="reset-modal" class="overlay hidden">
+    <div class="modal modal-compact">
+      <h2 id="reset-modal-title" class="danger-title">RESET PROGRESS?</h2>
+      <p id="reset-modal-desc" class="modal-desc">This will permanently delete your best score, best combo, and saved games for both Classic and Zen modes.</p>
+      <div class="modal-actions">
+        <button id="reset-cancel-btn" class="secondary-btn">CANCEL</button>
+        <button id="reset-confirm-btn" class="danger-btn" disabled>RESET (5s)</button>
+      </div>
     </div>
   </div>
 
@@ -93,13 +112,17 @@
     <div class="modal">
       <h2 id="game-over-title">GAME OVER</h2>
       <div class="final-scores">
-        <div>
+        <div id="final-score-box">
           <span id="final-score-label" class="label">SCORE</span>
           <span id="final-score" class="value">0</span>
         </div>
-        <div>
+        <div id="final-best-box">
           <span id="final-best-label" class="label">BEST</span>
           <span id="final-best" class="value">0</span>
+        </div>
+        <div id="final-best-combo-box">
+          <span id="final-best-combo-label" class="label">BEST COMBO</span>
+          <span id="final-best-combo" class="value">x0</span>
         </div>
       </div>
       <button id="play-again-btn" class="primary-btn">PLAY AGAIN</button>
