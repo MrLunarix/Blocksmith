@@ -13,11 +13,12 @@ const SCALE_MAX = 2;
 const SCALE_STEP = 0.25;
 const DEFAULT_THEME = "default";
 const AVAILABLE_THEMES = ["default"];
-const LANG = window.BLOCKSMITH_LANG;
+const LANGS = window.BLOCKSMITH_LANGS;
 
 const STORAGE_KEYS = {
   best: "blocksmith_best",
   bestCombo: "blocksmith_best_combo",
+  lang: "blocksmith_lang",
   sound: "blocksmith_sound",
   haptics: "blocksmith_haptics",
   touchOffset: "blocksmith_touch_offset",
@@ -153,6 +154,9 @@ const settingsModalEl = document.getElementById("settings-modal");
 const settingsModalTitleEl = document.getElementById("settings-modal-title");
 const settingsBtn = document.getElementById("settings-btn");
 const settingsOkBtn = document.getElementById("settings-ok-btn");
+const languageLabelEl = document.getElementById("language-label");
+const langEnBtn = document.getElementById("lang-en-btn");
+const langTrBtn = document.getElementById("lang-tr-btn");
 const resetProgressBtn = document.getElementById("reset-progress-btn");
 const resetModalEl = document.getElementById("reset-modal");
 const resetModalTitleEl = document.getElementById("reset-modal-title");
@@ -185,6 +189,8 @@ const playAgainBtn = document.getElementById("play-again-btn");
 const soundCache = {};
 const missingSounds = new Set();
 
+let currentLang = loadLang();
+let LANG = LANGS[currentLang] || LANGS.en;
 let gridSize = loadGridSize();
 let pendingGridSize = gridSize;
 let mode = loadMode();
@@ -198,8 +204,8 @@ let grid = [];
 let cellEls = [];
 let slots = [null, null, null];
 let score = 0;
-let best = loadBest();
-let bestCombo = loadBestCombo();
+let best = loadBest(gridSize);
+let bestCombo = loadBestCombo(gridSize);
 let combo = 0;
 let comboGrace = 0;
 let beatBestScoreThisRun = false;
@@ -210,6 +216,65 @@ let resetCountdown = 0;
 let resetTimerId = null;
 let shakeTimerId = null;
 let comboPopTimerId = null;
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+}
+
+function detectSystemLang() {
+  try {
+    const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language || ""];
+    const primary = String(list[0] || "").toLowerCase();
+    if (primary.startsWith("tr") || primary.startsWith("az")) {
+      return "tr";
+    }
+  } catch {}
+  return "en";
+}
+
+function loadLang() {
+  const saved = readStorage(STORAGE_KEYS.lang);
+  if (saved && LANGS[saved]) return saved;
+  return detectSystemLang();
+}
+
+function setLang(code) {
+  if (!LANGS[code] || code === currentLang) return;
+  currentLang = code;
+  LANG = LANGS[code];
+  writeStorage(STORAGE_KEYS.lang, code);
+  applyLanguage();
+  updateModeUI();
+  updateScoreUI();
+  updateSettingsUI();
+  updateResetConfirmBtn();
+}
+
+function getBestKey(size) {
+  return size === DEFAULT_GRID_SIZE ? STORAGE_KEYS.best : `${STORAGE_KEYS.best}_${size}`;
+}
+
+function getBestComboKey(size) {
+  return size === DEFAULT_GRID_SIZE ? STORAGE_KEYS.bestCombo : `${STORAGE_KEYS.bestCombo}_${size}`;
+}
 
 function getComboMaxGrace(currentCombo) {
   if (currentCombo <= 0) return 0;
@@ -247,6 +312,9 @@ function applyLanguage() {
   settingsBtn.title = LANG.settingsTitle;
   settingsModalTitleEl.textContent = LANG.settingsModalTitle;
   settingsOkBtn.textContent = LANG.settingsDoneButton;
+  languageLabelEl.textContent = LANG.languageLabel;
+  langEnBtn.classList.toggle("active", currentLang === "en");
+  langTrBtn.classList.toggle("active", currentLang === "tr");
   hapticsLabelEl.textContent = LANG.hapticsLabel;
   touchOffsetLabelEl.textContent = LANG.touchOffsetLabel;
   dragXLabelEl.textContent = LANG.dragXLabel;
@@ -284,40 +352,20 @@ function applyLanguage() {
   }
 }
 
-function readStorage(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+function loadBest(size = gridSize) {
+  return parseInt(readStorage(getBestKey(size)) || "0", 10) || 0;
 }
 
-function writeStorage(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {}
+function saveBest(val, size = gridSize) {
+  writeStorage(getBestKey(size), String(val));
 }
 
-function removeStorage(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch {}
+function loadBestCombo(size = gridSize) {
+  return parseInt(readStorage(getBestComboKey(size)) || "0", 10) || 0;
 }
 
-function loadBest() {
-  return parseInt(readStorage(STORAGE_KEYS.best) || "0", 10) || 0;
-}
-
-function saveBest(val) {
-  writeStorage(STORAGE_KEYS.best, String(val));
-}
-
-function loadBestCombo() {
-  return parseInt(readStorage(STORAGE_KEYS.bestCombo) || "0", 10) || 0;
-}
-
-function saveBestCombo(val) {
-  writeStorage(STORAGE_KEYS.bestCombo, String(val));
+function saveBestCombo(val, size = gridSize) {
+  writeStorage(getBestComboKey(size), String(val));
 }
 
 function loadSoundEnabled() {
@@ -377,6 +425,9 @@ function setSliderProgress(sliderEl, value, min, max) {
 }
 
 function updateSettingsUI() {
+  langEnBtn.classList.toggle("active", currentLang === "en");
+  langTrBtn.classList.toggle("active", currentLang === "tr");
+
   hapticsSliderEl.value = String(hapticLevel);
   setSliderProgress(hapticsSliderEl, hapticLevel, SCALE_MIN, SCALE_MAX);
   hapticsValueEl.textContent = hapticLevel <= 0 ? LANG.sliderOff : `${Math.round(hapticLevel * 100)}%`;
@@ -446,6 +497,8 @@ function applyGridSizeChange() {
   if (pendingGridSize === gridSize) return;
   gridSize = pendingGridSize;
   saveGridSize(gridSize);
+  best = loadBest(gridSize);
+  bestCombo = loadBestCombo(gridSize);
   removeStorage(STORAGE_KEYS.stateClassic);
   removeStorage(STORAGE_KEYS.stateZen);
   closeSettingsModal();
@@ -505,8 +558,10 @@ function closeResetModal() {
 function confirmResetProgress() {
   if (resetCountdown > 0) return;
   closeResetModal();
-  removeStorage(STORAGE_KEYS.best);
-  removeStorage(STORAGE_KEYS.bestCombo);
+  for (let s = GRID_MIN; s <= GRID_MAX; s++) {
+    removeStorage(getBestKey(s));
+    removeStorage(getBestComboKey(s));
+  }
   removeStorage(STORAGE_KEYS.stateClassic);
   removeStorage(STORAGE_KEYS.stateZen);
   removeStorage(STORAGE_KEYS.zenSeen);
@@ -1649,7 +1704,7 @@ function placePiece(piece, startRow, startCol, slotIndex) {
         beatBestScoreThisRun = true;
       }
       best = score;
-      saveBest(best);
+      saveBest(best, gridSize);
     }
     if (combo > bestCombo) {
       if (bestCombo > 0 && !beatBestComboThisRun) {
@@ -1657,7 +1712,7 @@ function placePiece(piece, startRow, startCol, slotIndex) {
         beatBestComboThisRun = true;
       }
       bestCombo = combo;
-      saveBestCombo(bestCombo);
+      saveBestCombo(bestCombo, gridSize);
     }
   }
 
@@ -1760,6 +1815,8 @@ function startGame() {
 }
 
 function loadOrStartMode() {
+  best = loadBest(gridSize);
+  bestCombo = loadBestCombo(gridSize);
   const saved = loadGameState(mode);
   if (!saved) {
     startGame();
@@ -1820,6 +1877,7 @@ applyTheme(activeTheme);
 applyLanguage();
 updateBoardMetricsCSS();
 updateSettingsUI();
+updateResetConfirmBtn();
 window.addEventListener("pointermove", moveDrag);
 window.addEventListener("pointerup", endDrag);
 window.addEventListener("pointercancel", endDrag);
@@ -1827,6 +1885,8 @@ window.addEventListener("resize", () => {
   updateBoardMetricsCSS();
   if (!dragState) renderTray();
 });
+langEnBtn.addEventListener("click", () => setLang("en"));
+langTrBtn.addEventListener("click", () => setLang("tr"));
 modeBtn.addEventListener("click", toggleMode);
 zenInfoBtn.addEventListener("click", openZenModal);
 zenOkBtn.addEventListener("click", closeZenModal);
