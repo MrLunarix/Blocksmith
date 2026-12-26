@@ -1,9 +1,32 @@
-# MIT License
+# Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
 
-**Copyright (c) 2026 MrLunarix**
+Copyright (c) 2026 MrLunarix
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+Blocksmith is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)**.
 
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+## Summary
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+You are free to:
+
+- **Share** — copy and redistribute the material in any medium or format.
+- **Adapt** — remix, transform, and build upon the material.
+
+Under the following terms:
+
+- **Attribution (BY)** — You must give appropriate credit to **MrLunarix**, provide a link to the license, and indicate if changes were made.
+- **NonCommercial (NC)** — You may not use the material for commercial purposes. The copyright holder retains full commercial rights.
+- **ShareAlike (SA)** — If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+
+## Full Legal Code
+
+This summary is for convenience only and is not a substitute for the actual license. The full, binding legal text is available at:
+
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+## Third-Party Assets
+
+- Sound effects in `www/sounds/` are by [Kenney](https://kenney.nl/assets/category:Audio) and remain under **CC0 1.0** (public domain).
+
+## No Warranty
+
+This work is provided "as is", without warranty of any kind, express or implied.
